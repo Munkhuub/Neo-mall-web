@@ -1,0 +1,72 @@
+# Neo Mall
+
+Computer, phone and electronics store: Next.js storefront and admin panel, Express API, PostgreSQL (Neon) through Prisma, payments through QPay, StorePay and Pocket Zero.
+
+```
+food/       Next.js 15 storefront + /admin panel (Zustand, Formik/Yup, shadcn/ui, Tailwind)
+food-api/   Express 5 API on Vercel Functions (Prisma 7, PostgreSQL, JWT, Nodemailer)
+```
+
+The folders keep their old names so the existing Vercel project links still work. Rename them and update the Vercel "Root Directory" settings together if you want new names.
+
+## Local setup
+
+Requirements: Node 22 and a PostgreSQL database (a Neon branch or a local Postgres).
+
+```bash
+# API
+cd food-api
+cp .env.example .env          # fill JWT_SECRET, JWT_REFRESH_SECRET, ADMIN_EMAIL/PASSWORD
+npx neon@latest env pull      # writes DATABASE_URL + DATABASE_URL_UNPOOLED from the linked Neon project
+npm install                   # also runs `prisma generate`
+npm run db:migrate            # applies prisma/migrations
+npm run db:seed               # categories, brands, sample products, banners, admin user
+npm run dev                   # http://localhost:4000
+
+# Storefront + admin
+cd ../food
+cp .env.example .env
+npm install
+npm run dev                   # http://localhost:3000, admin at /admin
+```
+
+Without SMTP settings the API prints emails, including verification and reset links, to the console. Payment methods appear at checkout only once their credentials are set. For QPay, use the sandbox credentials from QPay.
+
+## Deployment (Vercel)
+
+* **API project** (`food-api`): set every variable from `.env.example`. `DATABASE_URL` must be Neon's **pooled** URL and `DATABASE_URL_UNPOOLED` the direct one. Run `npm run db:deploy` against production before or right after deploying. `vercel.json` pins the function to `sin1` (Singapore); create the Neon project in **AWS ap-southeast-1** so both sit in the same region.
+* **Cron:** `vercel.json` calls `/internal/cancel-expired-orders` every minute with `Authorization: Bearer $CRON_SECRET`. **Per-minute cron needs Vercel Pro**; on Hobby, crons may run at most once a day and the deployment is rejected.
+* **Storefront project** (`food`): set `API_URL` to the API's URL and `NEXT_PUBLIC_SITE_URL` to the storefront's URL.
+* Environments: use a separate Neon branch and QPay **sandbox** for Preview, and production credentials only in Production.
+
+## How the critical paths work
+
+* **Stock** is reserved when the order is created, in the same transaction, with a conditional `UPDATE … WHERE stock >= qty`. Concurrent orders cannot oversell.
+* **Unpaid orders:** the cron first re-checks open payments with the provider, then cancels with `UPDATE … WHERE status = 'PENDING_PAYMENT'` and returns stock exactly once. Choosing StorePay or Pocket Zero extends the hold (`*_WAIT_MINUTES`).
+* **Payments are idempotent.** A callback only says which payment to re-check, and the provider API is the source of truth. The `Payment` row moves to `PAID` with a conditional update, so duplicate callbacks and polling are harmless.
+* **Late payment** on a canceled order: the order reopens if stock allows; otherwise the payment is refunded. QPay refunds through its API. StorePay and Pocket Zero have no refund API in their clients, so those payments appear under "Буцаах шаардлагатай төлбөр" in the admin payment report for a manual refund in the merchant portal. A second payment on an already-paid order is handled the same way.
+* **Sessions:** a 15-minute access token is kept in memory. A 30-day refresh token sits in an httpOnly cookie, which stays first-party because the browser calls the API through the storefront's `/api` rewrite.
+
+## Before going live with BNPL
+
+StorePay and Pocket Zero publish no public API documentation. The adapters (`food-api/src/payments/storepay.ts`, `pocket.ts`) follow open-source clients ([StorePay](https://pkg.go.dev/github.com/Fibocloud/payment-sdks/storepay), [Pocket](https://pkg.go.dev/github.com/techpartners-asia/pocket-go)). Confirm the following with each provider:
+
+* StorePay: base URLs, whether `loan/check` → `true` means approved, and the callback payload.
+* Pocket Zero: how the callback/webhook is registered, and which invoice `state` values mean paid or failed (`POCKET_PAID_STATES` / `POCKET_FAILED_STATES`). Until a webhook is set up, the order page and the cron poll Pocket.
+
+## Changes from the TDD's ERD
+
+| TDD | Implemented | Why |
+|---|---|---|
+| `User.wishlist UUID[]` | `WishlistItem` join table | Foreign keys; deleting a product cleans up wishlists |
+| Money as `NUMERIC` | `Int` (whole tögrög) | MNT has no subunit in practice; avoids decimal-string handling |
+| — | `Product.finalPrice` (= salePrice ?? price) | Price filter and sort on the price the customer pays |
+| — | `Product.model`, `Brand.slug`, `Category.image`, `Banner.title/sortOrder` | Search by model, SEO URLs, home page sections |
+| — | `Order.expiresAt` | Per-provider payment wait time (TDD: BNPL wait per provider) |
+| — | `Payment.fee`, `Payment.refundedAt` | Payment report: fees and reconciliation |
+| `OrderItem.productId` required | nullable, `ON DELETE SET NULL` | Admin can delete products; order history keeps its name and price snapshot |
+| Separate client and admin apps | One Next.js app, admin under `/admin` | The existing app was a single project; the admin is guarded client-side and every admin API route requires the `ADMIN` role |
+
+Extra endpoints not in the TDD's list: `POST /auth/sign-out`, `POST /auth/resend-verification`, `GET /payment/methods` (BNPL limits and delivery fee for checkout), `POST /upload/signature` (signed Cloudinary uploads).
+
+Search uses case-insensitive `ILIKE` on name, model and brand. Postgres full-text search or a `pg_trgm` index is the next step once the catalog grows.

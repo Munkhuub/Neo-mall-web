@@ -1,0 +1,146 @@
+import bcrypt from "bcryptjs";
+import type { Request, Response } from "express";
+import { z } from "zod";
+import { clientUrl, env } from "../config/env";
+import { badRequest, forbidden, parse, unauthorized } from "../lib/http";
+import { sendResetPasswordEmail, sendVerifyEmail } from "../lib/mailer";
+import { prisma } from "../lib/prisma";
+import {
+  peekTokenSubject,
+  REFRESH_TTL_DAYS,
+  signAccessToken,
+  signEmailVerifyToken,
+  signRefreshToken,
+  signResetToken,
+  verifyEmailVerifyToken,
+  verifyRefreshToken,
+  verifyResetToken,
+} from "../lib/tokens";
+
+export const REFRESH_COOKIE = "nm_refresh";
+
+const password = z.string().min(8, "Нууц үг хамгийн багадаа 8 тэмдэгт").max(72);
+export const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^(\+?976)?[0-9]{8}$/, "Утасны дугаар 8 оронтой байна");
+
+export const publicUser = <T extends { password?: string }>(user: T) => {
+  const { password: _omit, ...rest } = user;
+  return rest;
+};
+
+const setRefreshCookie = (res: Response, userId: string) => {
+  res.cookie(REFRESH_COOKIE, signRefreshToken(userId), {
+    httpOnly: true,
+    secure: env.isProduction,
+    sameSite: "lax",
+    path: "/",
+    maxAge: REFRESH_TTL_DAYS * 24 * 3600 * 1000,
+  });
+};
+
+export const signUp = async (req: Request, res: Response) => {
+  const body = parse(
+    z.object({
+      email: z.email("Имэйл буруу байна").trim().toLowerCase(),
+      phoneNumber: phoneSchema,
+      password,
+      name: z.string().trim().max(100).optional(),
+    }),
+    req.body,
+  );
+  const exists = await prisma.user.findUnique({ where: { email: body.email } });
+  if (exists) throw badRequest("Энэ имэйлээр бүртгэл үүссэн байна");
+  const user = await prisma.user.create({
+    data: { ...body, password: await bcrypt.hash(body.password, 10) },
+  });
+  await sendVerifyEmail(user.email, signEmailVerifyToken(user.id));
+  res.status(201).json({ message: "Бүртгэл үүслээ. Имэйлээ шалгаж бүртгэлээ баталгаажуулна уу.", user: publicUser(user) });
+};
+
+export const resendVerification = async (req: Request, res: Response) => {
+  const { email } = parse(z.object({ email: z.email().trim().toLowerCase() }), req.body);
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (user && !user.isVerified) await sendVerifyEmail(user.email, signEmailVerifyToken(user.id));
+  res.json({ message: "Баталгаажуулах имэйл илгээлээ" });
+};
+
+export const verifyEmail = async (req: Request, res: Response) => {
+  const token = String(req.query.token ?? "");
+  try {
+    const userId = verifyEmailVerifyToken(token);
+    await prisma.user.update({ where: { id: userId }, data: { isVerified: true } });
+    res.redirect(`${clientUrl}/signin?verified=1`);
+  } catch {
+    res.redirect(`${clientUrl}/signin?verified=0`);
+  }
+};
+
+export const signIn = async (req: Request, res: Response) => {
+  const body = parse(z.object({ email: z.email().trim().toLowerCase(), password: z.string() }), req.body);
+  const user = await prisma.user.findUnique({ where: { email: body.email } });
+  if (!user || !(await bcrypt.compare(body.password, user.password))) {
+    throw unauthorized("Имэйл эсвэл нууц үг буруу байна");
+  }
+  if (!user.isVerified) throw forbidden("Имэйл хаягаа баталгаажуулна уу");
+  setRefreshCookie(res, user.id);
+  res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
+};
+
+export const refresh = async (req: Request, res: Response) => {
+  const token = req.cookies?.[REFRESH_COOKIE];
+  if (!token) throw unauthorized();
+  let userId: string;
+  try {
+    userId = verifyRefreshToken(token);
+  } catch {
+    res.clearCookie(REFRESH_COOKIE, { path: "/" });
+    throw unauthorized("Session expired");
+  }
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw unauthorized();
+  setRefreshCookie(res, user.id); // sliding session
+  res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
+};
+
+export const signOut = async (_req: Request, res: Response) => {
+  res.clearCookie(REFRESH_COOKIE, { path: "/" });
+  res.json({ ok: true });
+};
+
+export const resetPasswordRequest = async (req: Request, res: Response) => {
+  const { email } = parse(z.object({ email: z.email().trim().toLowerCase() }), req.body);
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (user) await sendResetPasswordEmail(user.email, signResetToken(user.id, user.password));
+  // Same answer whether or not the email exists.
+  res.json({ message: "Хэрэв бүртгэл байгаа бол сэргээх холбоос илгээгдлээ" });
+};
+
+const userFromResetToken = async (token: string) => {
+  const userId = peekTokenSubject(token);
+  const user = userId ? await prisma.user.findUnique({ where: { id: userId } }) : null;
+  if (!user) throw badRequest("Холбоос хүчингүй эсвэл хугацаа дууссан");
+  try {
+    verifyResetToken(token, user.password);
+  } catch {
+    throw badRequest("Холбоос хүчингүй эсвэл хугацаа дууссан");
+  }
+  return user;
+};
+
+export const verifyResetPasswordRequest = async (req: Request, res: Response) => {
+  const user = await userFromResetToken(String(req.query.token ?? ""));
+  res.json({ valid: true, email: user.email });
+};
+
+export const resetPassword = async (req: Request, res: Response) => {
+  const body = parse(z.object({ token: z.string(), password }), req.body);
+  const user = await userFromResetToken(body.token);
+  await prisma.user.update({
+    where: { id: user.id },
+    // Clicking the reset link also proves the email address.
+    data: { password: await bcrypt.hash(body.password, 10), isVerified: true },
+  });
+  res.json({ message: "Нууц үг шинэчлэгдлээ" });
+};

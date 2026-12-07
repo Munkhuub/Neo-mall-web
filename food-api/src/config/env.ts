@@ -1,0 +1,90 @@
+import "dotenv/config";
+
+const str = (name: string, fallback?: string): string => {
+  const value = process.env[name] ?? fallback;
+  if (value === undefined || value === "") {
+    throw new Error(`Missing required environment variable ${name}`);
+  }
+  return value;
+};
+const opt = (name: string): string | undefined => process.env[name] || undefined;
+const num = (name: string, fallback: number): number => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const value = Number(raw);
+  if (Number.isNaN(value)) throw new Error(`Environment variable ${name} must be a number`);
+  return value;
+};
+
+const isProduction = process.env.NODE_ENV === "production";
+
+export const env = {
+  isProduction,
+  PORT: num("PORT", 4000),
+  DATABASE_URL: str("DATABASE_URL"),
+  JWT_SECRET: str("JWT_SECRET"),
+  JWT_REFRESH_SECRET: str("JWT_REFRESH_SECRET"),
+  /** Comma-separated list; the first entry is used in email links. */
+  CLIENT_URLS: str("CLIENT_URL", "http://localhost:3000").split(",").map((s) => s.trim()),
+  /** Public base URL of this API, used for payment provider callbacks. */
+  API_PUBLIC_URL: str("API_PUBLIC_URL", "http://localhost:4000"),
+  CRON_SECRET: opt("CRON_SECRET"),
+
+  SMTP_HOST: opt("SMTP_HOST"),
+  SMTP_PORT: num("SMTP_PORT", 587),
+  SMTP_USER: opt("SMTP_USER"),
+  SMTP_PASS: opt("SMTP_PASS"),
+  MAIL_FROM: str("MAIL_FROM", "Neo Mall <no-reply@neomall.mn>"),
+
+  CLOUDINARY_CLOUD_NAME: opt("CLOUDINARY_CLOUD_NAME"),
+  CLOUDINARY_API_KEY: opt("CLOUDINARY_API_KEY"),
+  CLOUDINARY_API_SECRET: opt("CLOUDINARY_API_SECRET"),
+  CLOUDINARY_FOLDER: str("CLOUDINARY_FOLDER", "neomall"),
+
+  DELIVERY_FEE: num("DELIVERY_FEE", 5000),
+  /** Orders at or above this subtotal ship free. 0 disables free delivery. */
+  FREE_DELIVERY_THRESHOLD: num("FREE_DELIVERY_THRESHOLD", 0),
+  ORDER_PAYMENT_TIMEOUT_MINUTES: num("ORDER_PAYMENT_TIMEOUT_MINUTES", 30),
+  LOW_STOCK_THRESHOLD: num("LOW_STOCK_THRESHOLD", 5),
+
+  qpay: {
+    baseUrl: str("QPAY_BASE_URL", "https://merchant-sandbox.qpay.mn/v2"),
+    clientId: opt("QPAY_CLIENT_ID"),
+    clientSecret: opt("QPAY_CLIENT_SECRET"),
+    invoiceCode: opt("QPAY_INVOICE_CODE"),
+    feeRate: num("QPAY_FEE_RATE", 0.01),
+    minAmount: num("QPAY_MIN_AMOUNT", 1),
+    maxAmount: num("QPAY_MAX_AMOUNT", 100_000_000),
+    waitMinutes: num("QPAY_WAIT_MINUTES", 30),
+  },
+  storepay: {
+    authUrl: opt("STOREPAY_AUTH_URL"),
+    baseUrl: opt("STOREPAY_BASE_URL"),
+    appUsername: opt("STOREPAY_APP_USERNAME"),
+    appPassword: opt("STOREPAY_APP_PASSWORD"),
+    username: opt("STOREPAY_USERNAME"),
+    password: opt("STOREPAY_PASSWORD"),
+    storeId: opt("STOREPAY_STORE_ID"),
+    feeRate: num("STOREPAY_FEE_RATE", 0),
+    minAmount: num("STOREPAY_MIN_AMOUNT", 100_000),
+    maxAmount: num("STOREPAY_MAX_AMOUNT", 3_000_000),
+    waitMinutes: num("STOREPAY_WAIT_MINUTES", 60),
+  },
+  pocket: {
+    environment: str("POCKET_ENV", "sandbox") as "sandbox" | "production",
+    clientId: opt("POCKET_CLIENT_ID"),
+    clientSecret: opt("POCKET_CLIENT_SECRET"),
+    terminalId: opt("POCKET_TERMINAL_ID"),
+    feeRate: num("POCKET_FEE_RATE", 0),
+    minAmount: num("POCKET_MIN_AMOUNT", 50_000),
+    maxAmount: num("POCKET_MAX_AMOUNT", 3_000_000),
+    waitMinutes: num("POCKET_WAIT_MINUTES", 60),
+    /** Invoice states (lower-case) treated as paid / failed. Confirm with Pocket. */
+    paidStates: str("POCKET_PAID_STATES", "paid").toLowerCase().split(","),
+    failedStates: str("POCKET_FAILED_STATES", "canceled,cancelled,rejected,expired,failed")
+      .toLowerCase()
+      .split(","),
+  },
+};
+
+export const clientUrl = env.CLIENT_URLS[0];

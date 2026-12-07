@@ -1,0 +1,117 @@
+export type Role = "USER" | "ADMIN";
+export type OrderStatus = "PENDING_PAYMENT" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELED";
+export type PaymentMethod = "QPAY" | "STOREPAY" | "POCKET_ZERO";
+export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "EXPIRED" | "REFUNDED";
+export type DeliveryType = "DELIVERY" | "PICKUP";
+
+export type User = {
+  id: string;
+  email: string;
+  name: string | null;
+  phoneNumber: string;
+  address: string | null;
+  role: Role;
+  isVerified: boolean;
+  createdAt: string;
+};
+
+export type Category = {
+  id: string;
+  name: string;
+  slug: string;
+  image: string | null;
+  parentId: string | null;
+  _count?: { products: number };
+};
+
+export type Brand = { id: string; name: string; slug: string; logo: string | null; _count?: { products: number } };
+
+export type Spec = { label: string; value: string };
+
+export type Product = {
+  id: string;
+  name: string;
+  slug: string;
+  model: string | null;
+  price: number;
+  salePrice: number | null;
+  finalPrice: number;
+  stock: number;
+  images: string[];
+  specs: Spec[];
+  description: string | null;
+  warrantyMonths: number;
+  isActive: boolean;
+  createdAt: string;
+  brandId: string;
+  categoryId: string;
+  brand: { id: string; name: string; slug: string; logo: string | null };
+  category: { id: string; name: string; slug: string; parentId?: string | null; parent?: { name: string; slug: string } | null };
+};
+
+export type ProductDetail = Product & { similar: Product[] };
+
+export type Facets = {
+  brands: { id: string; name: string; slug: string; count: number }[];
+  specs: { label: string; values: { value: string; count: number }[] }[];
+  price: { min: number; max: number };
+};
+
+export type Paged<T> = { items: T[]; total: number; page: number; limit: number; totalPages: number };
+
+export type Banner = {
+  id: string;
+  title: string | null;
+  image: string;
+  link: string | null;
+  sortOrder: number;
+  isActive: boolean;
+};
+
+export type OrderItem = { id: string; productId: string | null; name: string; image: string | null; price: number; quantity: number };
+
+export type PaymentSummary = {
+  id: string;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  amount: number;
+  paidAt: string | null;
+  createdAt: string;
+};
+
+export type PublicPayment = PaymentSummary & {
+  qrText?: string;
+  qrImage?: string;
+  deeplink?: string;
+  shortUrl?: string;
+  urls?: { name: string; description?: string; logo?: string; link: string }[];
+  instructions?: string;
+};
+
+export type Order = {
+  id: string;
+  orderNumber: string;
+  userId: string;
+  totalPrice: number;
+  deliveryFee: number;
+  deliveryType: DeliveryType;
+  deliveryAddress: string | null;
+  phoneNumber: string;
+  status: OrderStatus;
+  expiresAt: string;
+  paidAt: string | null;
+  canceledAt: string | null;
+  createdAt: string;
+  items: OrderItem[];
+  payments: PaymentSummary[];
+  user?: { id: string; email: string; name: string | null; phoneNumber?: string };
+};
+
+export type PaymentOption = {
+  method: PaymentMethod;
+  key: "qpay" | "storepay" | "pocket";
+  label: string;
+  min: number;
+  max: number;
+  available: boolean;
+};

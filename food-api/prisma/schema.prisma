@@ -1,0 +1,200 @@
+// Neo Mall data model (TDD section 09).
+// Money columns are whole tögrög stored as Int (MNT has no subunit in practice).
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum DeliveryType {
+  DELIVERY
+  PICKUP
+}
+
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELED
+}
+
+enum PaymentMethod {
+  QPAY
+  STOREPAY
+  POCKET_ZERO
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  EXPIRED
+  REFUNDED
+}
+
+model User {
+  id          String         @id @default(uuid()) @db.Uuid
+  email       String         @unique
+  password    String
+  name        String?
+  phoneNumber String
+  address     String?
+  role        UserRole       @default(USER)
+  isVerified  Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+  orders      Order[]
+  wishlist    WishlistItem[]
+}
+
+// The ERD lists User.wishlist as UUID[]; a join table keeps foreign keys intact.
+model WishlistItem {
+  userId    String   @db.Uuid
+  productId String   @db.Uuid
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+}
+
+model Category {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String     @unique
+  image     String?
+  parentId  String?    @db.Uuid
+  parent    Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children  Category[] @relation("CategoryTree")
+  products  Product[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Brand {
+  id        String    @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String    @unique
+  logo      String?
+  products  Product[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Product {
+  id             String         @id @default(uuid()) @db.Uuid
+  name           String
+  slug           String         @unique
+  model          String?
+  brandId        String         @db.Uuid
+  brand          Brand          @relation(fields: [brandId], references: [id], onDelete: Restrict)
+  categoryId     String         @db.Uuid
+  category       Category       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  price          Int
+  salePrice      Int?
+  /// salePrice ?? price, kept in sync by the API so price filters and sorting use the price the customer pays.
+  finalPrice     Int
+  stock          Int            @default(0)
+  images         String[]
+  /// Array of { label, value } (ProductSpec in the ERD).
+  specs          Json           @default("[]")
+  description    String?
+  warrantyMonths Int            @default(0)
+  isActive       Boolean        @default(true)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  orderItems     OrderItem[]
+  wishlistedBy   WishlistItem[]
+
+  @@index([categoryId])
+  @@index([brandId])
+  @@index([finalPrice])
+  @@index([createdAt])
+}
+
+model Banner {
+  id        String   @id @default(uuid()) @db.Uuid
+  title     String?
+  image     String
+  link      String?
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Order {
+  id              String       @id @default(uuid()) @db.Uuid
+  orderNumber     String       @unique
+  userId          String       @db.Uuid
+  user            User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Items subtotal + deliveryFee: the amount to be paid.
+  totalPrice      Int
+  deliveryType    DeliveryType
+  deliveryAddress String?
+  phoneNumber     String
+  deliveryFee     Int          @default(0)
+  status          OrderStatus  @default(PENDING_PAYMENT)
+  /// Unpaid orders are canceled by the cron after this time. BNPL can extend it.
+  expiresAt       DateTime
+  paidAt          DateTime?
+  canceledAt      DateTime?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  items           OrderItem[]
+  payments        Payment[]
+
+  @@index([userId])
+  @@index([status, expiresAt])
+  @@index([paidAt])
+}
+
+model OrderItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @db.Uuid
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Nullable so a product can be deleted without losing order history (name/price are snapshots).
+  productId String?  @db.Uuid
+  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name      String
+  image     String?
+  price     Int
+  quantity  Int
+
+  @@index([orderId])
+  @@index([productId])
+}
+
+model Payment {
+  id          String        @id @default(uuid()) @db.Uuid
+  orderId     String        @db.Uuid
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method      PaymentMethod
+  /// QPay invoice id, StorePay loan id or Pocket invoice id.
+  providerRef String?
+  amount      Int
+  /// Provider commission, for the payment report.
+  fee         Int           @default(0)
+  status      PaymentStatus @default(PENDING)
+  payload     Json?
+  paidAt      DateTime?
+  refundedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([method, providerRef])
+  @@index([orderId])
+  @@index([status, paidAt])
+}
