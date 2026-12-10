@@ -3,8 +3,8 @@
 Computer, phone and electronics store: Next.js storefront and admin panel, Express API, PostgreSQL (Neon) through Prisma, payments through QPay, StorePay and Pocket Zero.
 
 ```
-food/       Next.js 15 storefront + /admin panel (Zustand, Formik/Yup, shadcn/ui, Tailwind)
-food-api/   Express 5 API on Vercel Functions (Prisma 7, PostgreSQL, JWT, Nodemailer)
+web/        Next.js 15 storefront + /admin panel (Zustand, Formik/Yup, shadcn/ui, Tailwind)
+api/        Express 5 API on Vercel Functions (Prisma 7, PostgreSQL, JWT, Nodemailer)
 ```
 
 The folders keep their old names so the existing Vercel project links still work. Rename them and update the Vercel "Root Directory" settings together if you want new names.
@@ -15,7 +15,7 @@ Requirements: Node 22 and a PostgreSQL database (a Neon branch or a local Postgr
 
 ```bash
 # API
-cd food-api
+cd api
 cp .env.example .env          # fill JWT_SECRET, JWT_REFRESH_SECRET, ADMIN_EMAIL/PASSWORD
 npx neon@latest env pull      # writes DATABASE_URL + DATABASE_URL_UNPOOLED from the linked Neon project
 npm install                   # also runs `prisma generate`
@@ -24,7 +24,7 @@ npm run db:seed               # categories, brands, sample products, banners, ad
 npm run dev                   # http://localhost:4000
 
 # Storefront + admin
-cd ../food
+cd ../web
 cp .env.example .env
 npm install
 npm run dev                   # http://localhost:3000, admin at /admin
@@ -34,9 +34,9 @@ Without SMTP settings the API prints emails, including verification and reset li
 
 ## Deployment (Vercel)
 
-* **API project** (`food-api`): set every variable from `.env.example`. `DATABASE_URL` must be Neon's **pooled** URL and `DATABASE_URL_UNPOOLED` the direct one. Run `npm run db:deploy` against production before or right after deploying. `vercel.json` pins the function to `sin1` (Singapore); create the Neon project in **AWS ap-southeast-1** so both sit in the same region.
+* **API project** (`api`, Root Directory `api`): set every variable from `.env.example`. `DATABASE_URL` must be Neon's **pooled** URL and `DATABASE_URL_UNPOOLED` the direct one. Run `npm run db:deploy` against production before or right after deploying. `vercel.json` pins the function to `sin1` (Singapore); create the Neon project in **AWS ap-southeast-1** so both sit in the same region.
 * **Cron:** `vercel.json` calls `/internal/cancel-expired-orders` every minute with `Authorization: Bearer $CRON_SECRET`. **Per-minute cron needs Vercel Pro**; on Hobby, crons may run at most once a day and the deployment is rejected.
-* **Storefront project** (`food`): set `API_URL` to the API's URL and `NEXT_PUBLIC_SITE_URL` to the storefront's URL.
+* **Storefront project** (`web`, Root Directory `web`): set `API_URL` to the API's URL and `NEXT_PUBLIC_SITE_URL` to the storefront's URL.
 * Environments: use a separate Neon branch and QPay **sandbox** for Preview, and production credentials only in Production.
 
 ## How the critical paths work
@@ -49,7 +49,7 @@ Without SMTP settings the API prints emails, including verification and reset li
 
 ## Before going live with BNPL
 
-StorePay and Pocket Zero publish no public API documentation. The adapters (`food-api/src/payments/storepay.ts`, `pocket.ts`) follow open-source clients ([StorePay](https://pkg.go.dev/github.com/Fibocloud/payment-sdks/storepay), [Pocket](https://pkg.go.dev/github.com/techpartners-asia/pocket-go)). Confirm the following with each provider:
+StorePay and Pocket Zero publish no public API documentation. The adapters (`api/src/payments/storepay.ts`, `pocket.ts`) follow open-source clients ([StorePay](https://pkg.go.dev/github.com/Fibocloud/payment-sdks/storepay), [Pocket](https://pkg.go.dev/github.com/techpartners-asia/pocket-go)). Confirm the following with each provider:
 
 * StorePay: base URLs, whether `loan/check` → `true` means approved, and the callback payload.
 * Pocket Zero: how the callback/webhook is registered, and which invoice `state` values mean paid or failed (`POCKET_PAID_STATES` / `POCKET_FAILED_STATES`). Until a webhook is set up, the order page and the cron poll Pocket.

@@ -1,0 +1,276 @@
+import { env } from "../config/env";
+import { badRequest, conflict, forbidden, HttpError, notFound } from "../lib/http";
+import { logError, logInfo } from "../lib/logger";
+import { sendOrderPaidEmail } from "../lib/mailer";
+import { Payment, PaymentStatus, Prisma, prisma } from "../lib/prisma";
+import {
+  ManualRefundRequired,
+  providerByKey,
+  providerByMethod,
+  providers,
+  ProviderError,
+  type CheckPaymentResult,
+  type PublicPaymentData,
+} from "../payments";
+import { InsufficientStockError, reserveStock } from "./stock";
+
+type Payload = {
+  public?: PublicPaymentData;
+  create?: unknown;
+  lastCheck?: unknown;
+  providerPaymentId?: string;
+  refund?: { ok: boolean; manual?: boolean; reason: string; error?: string; at: string };
+};
+
+const payloadOf = (p: { payload: unknown }): Payload => (p.payload as Payload | null) ?? {};
+const json = (value: unknown) => value as Prisma.InputJsonValue;
+
+export const publicPayment = (p: Payment) => ({
+  id: p.id,
+  method: p.method,
+  status: p.status,
+  amount: p.amount,
+  createdAt: p.createdAt,
+  paidAt: p.paidAt,
+  ...payloadOf(p).public,
+});
+
+/** Payment methods the customer may pick for a given amount (TDD: BNPL only within provider limits). */
+export const availableMethods = (amount?: number) =>
+  providers
+    .filter((p) => p.isEnabled())
+    .map((p) => ({
+      method: p.method,
+      key: p.key,
+      label: p.label,
+      min: p.limits.min,
+      max: p.limits.max,
+      installments: p.installments,
+      available: amount === undefined || (amount >= p.limits.min && amount <= p.limits.max),
+    }));
+
+export const createPayment = async (
+  userId: string,
+  providerKey: string,
+  orderId: string,
+  options: { phoneNumber?: string },
+) => {
+  const provider = providerByKey(providerKey);
+  if (!provider || !provider.isEnabled()) throw badRequest("Энэ төлбөрийн хэрэгсэл идэвхгүй байна");
+
+  const order = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!order) throw notFound("Захиалга олдсонгүй");
+  if (order.userId !== userId) throw forbidden();
+  if (order.status !== "PENDING_PAYMENT" || order.expiresAt < new Date()) {
+    throw conflict("Захиалга төлбөр хүлээх төлөвт байхгүй байна");
+  }
+  if (order.totalPrice < provider.limits.min || order.totalPrice > provider.limits.max) {
+    throw badRequest(`${provider.label}-ээр зөвхөн ${provider.limits.min}₮ - ${provider.limits.max}₮ хооронд төлөх боломжтой`);
+  }
+
+  // Reuse an open invoice for the same method instead of creating duplicates.
+  const existing = await prisma.payment.findFirst({
+    where: { orderId, method: provider.method, status: "PENDING", providerRef: { not: null } },
+    orderBy: { createdAt: "desc" },
+  });
+  if (existing) return publicPayment(existing);
+
+  const attempts = await prisma.payment.count({ where: { orderId } });
+  const payment = await prisma.payment.create({
+    data: { orderId, method: provider.method, amount: order.totalPrice },
+  });
+
+  try {
+    const result = await provider.createPayment({
+      paymentId: payment.id,
+      orderNumber: order.orderNumber,
+      reference: attempts ? `${order.orderNumber}-${attempts + 1}` : order.orderNumber,
+      amount: order.totalPrice,
+      description: `Neo Mall захиалга ${order.orderNumber}`,
+      phoneNumber: options.phoneNumber ?? order.phoneNumber,
+      callbackUrl: `${env.API_PUBLIC_URL}/payment/${provider.key}/callback?paymentId=${payment.id}`,
+    });
+    const updated = await prisma.payment.update({
+      where: { id: payment.id },
+      data: { providerRef: result.providerRef, payload: json({ public: result.public, create: result.raw }) },
+    });
+    // Give BNPL customers time to approve the loan in the provider's app.
+    const holdUntil = new Date(Date.now() + provider.waitMinutes * 60_000);
+    await prisma.order.updateMany({
+      where: { id: orderId, status: "PENDING_PAYMENT", expiresAt: { lt: holdUntil } },
+      data: { expiresAt: holdUntil },
+    });
+    return publicPayment(updated);
+  } catch (error) {
+    await prisma.payment.update({
+      where: { id: payment.id },
+      data: {
+        status: "FAILED",
+        payload: json({ error: error instanceof Error ? error.message : String(error), detail: (error as ProviderError).detail }),
+      },
+    });
+    logError("payment", `${provider.label} createPayment failed`, error, { orderId });
+    throw new HttpError(
+      502,
+      `${provider.label} төлбөр үүсгэж чадсангүй. Өөр төлбөрийн хэрэгсэл сонгоно уу.`,
+      error instanceof ProviderError ? { provider: provider.key } : undefined,
+    );
+  }
+};
+
+class DuplicatePaymentError extends Error {}
+
+/**
+ * Idempotent: the payment row only moves to PAID once (conditional update), so
+ * duplicate callbacks and polling are harmless. Late payments for a canceled
+ * order reopen it if stock allows, otherwise the money is refunded.
+ */
+export const processPaidPayment = async (paymentId: string, check: CheckPaymentResult) => {
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  const provider = providerByMethod(payment.method);
+  const now = new Date();
+  const payload = {
+    ...payloadOf(payment),
+    lastCheck: check.raw,
+    ...(check.providerPaymentId ? { providerPaymentId: check.providerPaymentId } : {}),
+  };
+  const markPaid = {
+    where: { id: paymentId, status: { in: ["PENDING", "FAILED", "EXPIRED"] as PaymentStatus[] } },
+    data: { status: "PAID" as const, paidAt: now, fee: Math.round(payment.amount * provider.feeRate), payload: json(payload) },
+  };
+
+  let outcome: "already-processed" | "paid" | "reopened";
+  try {
+    outcome = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.payment.updateMany(markPaid);
+      if (count === 0) return "already-processed";
+
+      const paid = await tx.order.updateMany({
+        where: { id: payment.orderId, status: "PENDING_PAYMENT" },
+        data: { status: "PAID", paidAt: now },
+      });
+      if (paid.count === 1) return "paid";
+
+      const order = await tx.order.findUniqueOrThrow({ where: { id: payment.orderId }, include: { items: true } });
+      if (order.status !== "CANCELED") throw new DuplicatePaymentError();
+      await reserveStock(tx, order.items);
+      const reopened = await tx.order.updateMany({
+        where: { id: order.id, status: "CANCELED" },
+        data: { status: "PAID", paidAt: now, canceledAt: null },
+      });
+      if (reopened.count === 0) throw new DuplicatePaymentError();
+      return "reopened";
+    });
+  } catch (error) {
+    if (error instanceof InsufficientStockError || error instanceof DuplicatePaymentError) {
+      // Money arrived but the order cannot be fulfilled: record it, then refund.
+      const { count } = await prisma.payment.updateMany(markPaid);
+      if (count === 1) {
+        const reason = error instanceof DuplicatePaymentError ? "order already paid" : "late payment, out of stock";
+        logInfo("payment", "Refunding payment that cannot be applied", { paymentId, reason });
+        await refundPayment(paymentId, reason);
+      }
+      return "not-applied" as const; // refunded, or flagged for manual refund
+    }
+    throw error;
+  }
+
+  if (outcome === "paid" || outcome === "reopened") {
+    logInfo("payment", `Order ${outcome}`, { paymentId, orderId: payment.orderId, method: payment.method });
+    const order = await prisma.order.findUnique({
+      where: { id: payment.orderId },
+      include: { items: true, user: { select: { email: true } } },
+    });
+    if (order) await sendOrderPaidEmail(order.user.email, order);
+  }
+  return outcome;
+};
+
+export const refundPayment = async (paymentId: string, reason: string) => {
+  const payment = await prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
+  if (payment.status !== "PAID") return { paymentId, ok: false, message: "Payment is not in PAID state" };
+  const provider = providerByMethod(payment.method);
+  const at = new Date().toISOString();
+  try {
+    await provider.refund(payment);
+    await prisma.payment.updateMany({
+      where: { id: paymentId, status: "PAID" },
+      data: { status: "REFUNDED", refundedAt: new Date(), payload: json({ ...payloadOf(payment), refund: { ok: true, reason, at } }) },
+    });
+    return { paymentId, ok: true, message: "Refunded" };
+  } catch (error) {
+    const manual = error instanceof ManualRefundRequired;
+    if (!manual) logError("payment", "Refund failed", error, { paymentId });
+    const message = error instanceof Error ? error.message : String(error);
+    await prisma.payment.update({
+      where: { id: paymentId },
+      data: { payload: json({ ...payloadOf(payment), refund: { ok: false, manual, reason, error: message, at } }) },
+    });
+    return { paymentId, ok: false, manual, message };
+  }
+};
+
+/** Asks each provider about the order's open payments and applies the result. */
+export const checkOrderPayments = async (orderId: string) => {
+  const pending = await prisma.payment.findMany({
+    where: { orderId, status: "PENDING", providerRef: { not: null } },
+  });
+  for (const payment of pending) {
+    const provider = providerByMethod(payment.method);
+    try {
+      const result = await provider.checkPayment(payment);
+      if (result.status === "PAID") await processPaidPayment(payment.id, result);
+      else if (result.status === "FAILED") {
+        await prisma.payment.updateMany({
+          where: { id: payment.id, status: "PENDING" },
+          data: { status: "FAILED", payload: json({ ...payloadOf(payment), lastCheck: result.raw }) },
+        });
+      }
+    } catch (error) {
+      logError("payment", `${provider.label} checkPayment failed`, error, { paymentId: payment.id });
+    }
+  }
+};
+
+export const getOrderPaymentState = async (orderId: string, user: { id: string; isAdmin: boolean }) => {
+  const order = await prisma.order.findUnique({ where: { id: orderId } });
+  if (!order) throw notFound("Захиалга олдсонгүй");
+  if (!user.isAdmin && order.userId !== user.id) throw forbidden();
+  if (order.status === "PENDING_PAYMENT" || order.status === "CANCELED") await checkOrderPayments(orderId);
+  const fresh = await prisma.order.findUniqueOrThrow({
+    where: { id: orderId },
+    include: { payments: { orderBy: { createdAt: "desc" } } },
+  });
+  return {
+    orderId,
+    status: fresh.status,
+    expiresAt: fresh.expiresAt,
+    paidAt: fresh.paidAt,
+    payments: fresh.payments.map(publicPayment),
+  };
+};
+
+/** Provider callbacks only tell us *which* payment to re-check; the provider API is the source of truth. */
+export const handleCallback = async (providerKey: string, query: Record<string, unknown>, body: unknown) => {
+  const provider = providerByKey(providerKey);
+  if (!provider) throw notFound();
+  const { paymentId, providerRef } = provider.handleCallback(query, body);
+  const uuid = /^[0-9a-f-]{36}$/i;
+  const payment =
+    paymentId && uuid.test(paymentId)
+      ? await prisma.payment.findFirst({ where: { id: paymentId, method: provider.method } })
+      : providerRef
+        ? await prisma.payment.findFirst({ where: { method: provider.method, providerRef } })
+        : null;
+  if (!payment) {
+    logError("payment", "Callback for unknown payment", undefined, { provider: providerKey, paymentId, providerRef });
+    return { ok: false };
+  }
+  if (payment.status === "PAID" || payment.status === "REFUNDED") return { ok: true };
+  const result = await provider.checkPayment(payment);
+  if (result.status === "PAID") await processPaidPayment(payment.id, result);
+  else if (result.status === "FAILED") {
+    await prisma.payment.updateMany({ where: { id: payment.id, status: "PENDING" }, data: { status: "FAILED" } });
+  }
+  return { ok: true };
+};

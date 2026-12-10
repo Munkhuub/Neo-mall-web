@@ -1,0 +1,70 @@
+import type { Metadata } from "next";
+import { formatPrice } from "@/lib/format";
+import { getPaymentConfig } from "@/lib/server-api";
+import { SITE } from "@/lib/site";
+
+export const metadata: Metadata = { title: "Тусламж" };
+export const revalidate = 300;
+
+function Block({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-28 rounded-xl border bg-white p-5">
+      <h2 className="mb-3 text-lg font-bold">{title}</h2>
+      <div className="space-y-2 text-sm leading-relaxed text-gray-700">{children}</div>
+    </section>
+  );
+}
+
+export default async function HelpPage() {
+  const payment = await getPaymentConfig();
+  const methods = payment?.methods ?? [];
+  const bnpl = methods.filter((m) => m.installments > 1);
+  const fee = payment?.deliveryFee ?? 0;
+  const freeFrom = payment?.freeDeliveryThreshold ?? 0;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-4">
+      <h1 className="text-2xl font-bold">Тусламж</h1>
+      <nav className="flex flex-wrap gap-2 text-sm">
+        {[["delivery", "Хүргэлт"], ["payment", "Төлбөр"], ["installments", "Хуваан төлөх"], ["warranty", "Баталгаа"], ["contact", "Холбоо барих"]].map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="rounded-full border bg-white px-3 py-1 hover:border-primary hover:text-primary-ink">{label}</a>
+        ))}
+      </nav>
+
+      <Block id="delivery" title="Хүргэлт">
+        <p>{SITE.deliveryNote}. Хүргэлтийн төлбөр {fee ? formatPrice(fee) : "үнэгүй"}{freeFrom > 0 && `, ${formatPrice(freeFrom)}-өөс дээш захиалга үнэгүй хүргэгдэнэ`}.</p>
+        <p>Дэлгүүрээс очиж авах бол хүргэлтийн төлбөргүй: {SITE.address}, {SITE.hours}.</p>
+        <p>Захиалгын явцыг <a href="/account/orders" className="text-primary-ink">Миний захиалга</a> хэсгээс хянана.</p>
+      </Block>
+
+      <Block id="payment" title="Төлбөр">
+        <p>Боломжит хэрэгсэл: {methods.map((m) => m.label).join(", ") || "QPay"}.</p>
+        <p>Захиалга баталгаажмагц бараа танд захиалагдана. Тогтоосон хугацаанд төлбөр төлөгдөөгүй бол захиалга автоматаар цуцлагдаж, бараа буцаж худалдаалагдана.</p>
+      </Block>
+
+      <Block id="installments" title="Хуваан төлөх">
+        {bnpl.length ? (
+          <ul className="list-inside list-disc">
+            {bnpl.map((m) => (
+              <li key={m.key}>
+                <b>{m.label}</b>: {formatPrice(m.min)} – {formatPrice(m.max)} дүнтэй захиалгыг {m.installments} хувааж төлнө.
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Одоогоор хуваан төлөх үйлчилгээ идэвхгүй байна.</p>
+        )}
+        <p>Барааны карт дээрх “Сард …₮-өөс” дүн нь ойролцоо тооцоо бөгөөд эцсийн нөхцөлийг үйлчилгээ үзүүлэгч баталгаажуулна.</p>
+      </Block>
+
+      <Block id="warranty" title="Баталгаа">
+        <p>Бараа бүрийн баталгаат хугацааг барааны хуудасны “Хүргэлт ба баталгаа” хэсэгт заасан. Баталгаат засварт хандахдаа захиалгын дугаараа хэлнэ үү.</p>
+      </Block>
+
+      <Block id="contact" title="Холбоо барих">
+        <p>Утас: <a href={SITE.hotlineHref} className="font-semibold text-primary-ink">{SITE.hotline}</a> · {SITE.hours}</p>
+        <p>И-мэйл: {SITE.email}</p>
+      </Block>
+    </div>
+  );
+}
