@@ -34,9 +34,13 @@ Without SMTP settings the API prints emails, including verification and reset li
 
 ## Deployment (Vercel)
 
-* **API project** (`api`, Root Directory `api`): set every variable from `.env.example`. `DATABASE_URL` must be Neon's **pooled** URL and `DATABASE_URL_UNPOOLED` the direct one. Run `npm run db:deploy` against production before or right after deploying. `vercel.json` pins the function to `sin1` (Singapore); create the Neon project in **AWS ap-southeast-1** so both sit in the same region.
-* **Cron:** `vercel.json` calls `/internal/cancel-expired-orders` every minute with `Authorization: Bearer $CRON_SECRET`. **Per-minute cron needs Vercel Pro**; on Hobby, crons may run at most once a day and the deployment is rejected.
-* **Storefront project** (`web`, Root Directory `web`): set `API_URL` to the API's URL and `NEXT_PUBLIC_SITE_URL` to the storefront's URL.
+One Vercel project deploys both apps as **services** (beta), configured in the root `vercel.json`. Leave the project's Root Directory empty (the repo root).
+
+* **Routing:** `/api/*` goes to the `api` service (Express, `api/src/app.ts`), everything else to `web` (Next.js). The API strips the `/api` prefix itself, so its routes are the same as locally.
+* **Binding:** `web` gets the API's internal URL in `API_URL` at runtime. Don't set `API_URL` in Vercel. Bindings don't resolve during the build, so prerendering reads the live production site instead; on the very first deploy those pages start empty and ISR fills them within a minute.
+* **Environment variables** (one set for the project): everything in `api/.env.example`. `DATABASE_URL` must be Neon's **pooled** URL and `DATABASE_URL_UNPOOLED` the direct one. `CLIENT_URL`, `API_PUBLIC_URL` and `NEXT_PUBLIC_SITE_URL` default to the production domain (`https://<domain>` and `https://<domain>/api`); set them only to override.
+* **Database:** run `npm run db:deploy` in `api/` against production before or right after deploying. `regions` pins functions to `sin1` (Singapore); create the Neon project in **AWS ap-southeast-1** so both sit in the same region.
+* **Cron:** calls `/api/internal/cancel-expired-orders` with `Authorization: Bearer $CRON_SECRET`. It is set to **once a day** (`0 0 * * *`) because Hobby allows nothing more frequent, so unpaid orders hold their stock until then. **On Vercel Pro, change the schedule to `* * * * *`** so they are canceled within a minute of `expiresAt`.
 * Environments: use a separate Neon branch and QPay **sandbox** for Preview, and production credentials only in Production.
 
 ## How the critical paths work

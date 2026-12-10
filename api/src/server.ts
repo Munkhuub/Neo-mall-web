@@ -1,4 +1,4 @@
-// Local development server. On Vercel, api/index.ts is the entry instead.
+// Local development server. On Vercel the "api" service (root vercel.json) uses src/app.ts as its entrypoint.
 import app from "./app";
 import { env } from "./config/env";
 

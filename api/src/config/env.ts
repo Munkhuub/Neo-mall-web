@@ -17,6 +17,8 @@ const num = (name: string, fallback: number): number => {
 };
 
 const isProduction = process.env.NODE_ENV === "production";
+/** On Vercel the storefront and this API share one domain (API under /api); Vercel sets the production domain. */
+const vercelSite = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
 
 export const env = {
   isProduction,
@@ -25,9 +27,9 @@ export const env = {
   JWT_SECRET: str("JWT_SECRET"),
   JWT_REFRESH_SECRET: str("JWT_REFRESH_SECRET"),
   /** Comma-separated list; the first entry is used in email links. */
-  CLIENT_URLS: str("CLIENT_URL", "http://localhost:3000").split(",").map((s) => s.trim()),
-  /** Public base URL of this API, used for payment provider callbacks. */
-  API_PUBLIC_URL: str("API_PUBLIC_URL", "http://localhost:4000"),
+  CLIENT_URLS: str("CLIENT_URL", vercelSite ?? "http://localhost:3000").split(",").map((s) => s.trim()),
+  /** Public base URL of this API, used for payment provider callbacks and email links. */
+  API_PUBLIC_URL: str("API_PUBLIC_URL", vercelSite ? `${vercelSite}/api` : "http://localhost:4000"),
   CRON_SECRET: opt("CRON_SECRET"),
 
   SMTP_HOST: opt("SMTP_HOST"),

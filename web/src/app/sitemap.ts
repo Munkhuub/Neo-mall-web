@@ -1,11 +1,12 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/site-url";
 import { apiGet } from "@/lib/server-api";
 import type { Category, Paged, Product } from "@/lib/types";
 
 export const revalidate = 3600;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  const site = SITE_URL;
   const [categories, products] = await Promise.all([
     apiGet<Category[]>("/category", 3600).catch(() => null),
     apiGet<Paged<Product>>("/product?limit=100", 3600).catch(() => null),

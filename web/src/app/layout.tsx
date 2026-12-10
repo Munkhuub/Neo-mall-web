@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SITE_URL } from "@/lib/site-url";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
@@ -8,7 +9,7 @@ import { AuthInit } from "@/components/common/AuthInit";
 const inter = Inter({ subsets: ["latin", "cyrillic", "cyrillic-ext"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
+  metadataBase: new URL(SITE_URL),
   title: { default: "Neo Mall — Компьютер, гар утас, цахилгаан бараа", template: "%s | Neo Mall" },
   description: "Компьютер, гар утас, таблет, дэлгэц, дагалдах хэрэгсэл болон гэр ахуйн цахилгаан барааг онлайнаар захиалж, QPay, StorePay, Pocket Zero-оор төлөөрэй.",
   openGraph: { siteName: "Neo Mall", locale: "mn_MN", type: "website" },

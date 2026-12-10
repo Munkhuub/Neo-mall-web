@@ -9,7 +9,7 @@ Read this file first. Open source files only when you are about to change them.
 web/        Next.js 15 storefront + /admin (port 3000)
 api/        Express 5 API, Prisma 7, PostgreSQL (port 4000)
 ```
-Renamed from `food/` and `food-api/` (this repo was a food app). On Vercel, set each project's Root Directory to `web` / `api`.
+Renamed from `food/` and `food-api/` (this repo was a food app). On Vercel, one project deploys both as services (root `vercel.json`); `web` reaches the API through the `API_URL` binding.
 
 ## Commands
 
@@ -33,7 +33,7 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
 
 | Path | What it holds |
 |---|---|
-| `app.ts` / `server.ts` / `../api/index.ts` (i.e. `api/api/index.ts`) | Express app / local listen / Vercel entry (vercel.json rewrites all to /api, cron every minute, region sin1) |
+| `app.ts` / `server.ts` | Express app (also the Vercel entrypoint; strips a leading `/api`) / local listen. Deployed as the `api` service of the root `vercel.json` (services: `/api/*` → api, rest → web; cron daily for Hobby, set `* * * * *` on Pro; region sin1) |
 | `config/env.ts` | **All** env vars, typed. Add new ones here and to `.env.example` |
 | `routes/index.ts` | Every route in one file. **Order matters**: fixed paths before `/:param` (`/order/me`, `/order/bulk-status`, `/payment/:provider/callback` before `/payment/:provider/:orderId`) |
 | `controllers/auth` | sign-up/in/out, refresh (httpOnly cookie `nm_refresh`), verify-email, reset password. Exports `phoneSchema`, `publicUser` |
