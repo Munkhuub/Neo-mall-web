@@ -52,11 +52,20 @@ export const signUp = async (req: Request, res: Response) => {
   );
   const exists = await prisma.user.findUnique({ where: { email: body.email } });
   if (exists) throw badRequest("Энэ имэйлээр бүртгэл үүссэн байна");
+  const verify = env.REQUIRE_EMAIL_VERIFICATION;
   const user = await prisma.user.create({
-    data: { ...body, password: await bcrypt.hash(body.password, 10) },
+    data: { ...body, password: await bcrypt.hash(body.password, 10), isVerified: !verify },
   });
+  if (!verify) {
+    res.status(201).json({ message: "Бүртгэл үүслээ. Нэвтэрнэ үү.", verificationRequired: false, user: publicUser(user) });
+    return;
+  }
   await sendVerifyEmail(user.email, signEmailVerifyToken(user.id));
-  res.status(201).json({ message: "Бүртгэл үүслээ. Имэйлээ шалгаж бүртгэлээ баталгаажуулна уу.", user: publicUser(user) });
+  res.status(201).json({
+    message: "Бүртгэл үүслээ. Имэйлээ шалгаж бүртгэлээ баталгаажуулна уу.",
+    verificationRequired: true,
+    user: publicUser(user),
+  });
 };
 
 export const resendVerification = async (req: Request, res: Response) => {
@@ -83,7 +92,7 @@ export const signIn = async (req: Request, res: Response) => {
   if (!user || !(await bcrypt.compare(body.password, user.password))) {
     throw unauthorized("Имэйл эсвэл нууц үг буруу байна");
   }
-  if (!user.isVerified) throw forbidden("Имэйл хаягаа баталгаажуулна уу");
+  if (!user.isVerified && env.REQUIRE_EMAIL_VERIFICATION) throw forbidden("Имэйл хаягаа баталгаажуулна уу");
   setRefreshCookie(res, user.id);
   res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
 };

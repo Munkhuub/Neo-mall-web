@@ -13,7 +13,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "db:mock": "tsx prisma/mock.ts"
+    "db:mock": "tsx prisma/mock.ts",
+    "db:admin": "tsx prisma/admin.ts"
   },
   "license": "ISC",
   "dependencies": {

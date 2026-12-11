@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Form, Formik } from "formik";
 import * as Yup from "yup";
@@ -12,6 +13,7 @@ import { api, errorMessage } from "@/lib/api";
 import { email, password, phone } from "@/lib/validation";
 
 export default function SignUpPage() {
+  const router = useRouter();
   const [sentTo, setSentTo] = useState<string | null>(null);
 
   if (sentTo) {
@@ -47,8 +49,13 @@ export default function SignUpPage() {
         onSubmit={async ({ name, email, phoneNumber, password }) => {
           const values = { name, email, phoneNumber, password };
           try {
-            await api.post("/auth/sign-up", values);
-            setSentTo(values.email);
+            const { data } = await api.post<{ verificationRequired?: boolean }>("/auth/sign-up", values);
+            if (data.verificationRequired === false) {
+              toast.success("Бүртгэл үүслээ. Нэвтэрнэ үү.");
+              router.push(`/signin?email=${encodeURIComponent(values.email)}`);
+            } else {
+              setSentTo(values.email);
+            }
           } catch (e) {
             toast.error(errorMessage(e, "Бүртгэл үүсгэж чадсангүй"));
           }

@@ -38,7 +38,7 @@ function SignInForm() {
       <h1 className="mb-1 text-xl font-bold">Нэвтрэх</h1>
       <p className="mb-6 text-sm text-gray-500">Neo Mall бүртгэлээрээ нэвтэрнэ үү</p>
       <Formik
-        initialValues={{ email: "", password: "" }}
+        initialValues={{ email: params.get("email") ?? "", password: "" }}
         validationSchema={Yup.object({ email, password: Yup.string().required("Нууц үг оруулна уу") })}
         onSubmit={async (values) => {
           setUnverified(null);

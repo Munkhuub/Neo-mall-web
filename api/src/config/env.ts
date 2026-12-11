@@ -16,6 +16,14 @@ const num = (name: string, fallback: number): number => {
   return value;
 };
 
+const bool = (name: string, fallback: boolean): boolean => {
+  const raw = process.env[name]?.trim().toLowerCase();
+  if (!raw) return fallback;
+  if (["true", "1", "yes"].includes(raw)) return true;
+  if (["false", "0", "no"].includes(raw)) return false;
+  throw new Error(`Environment variable ${name} must be true or false`);
+};
+
 const isProduction = process.env.NODE_ENV === "production";
 /** On Vercel the storefront and this API share one domain (API under /api); Vercel sets the production domain. */
 const vercelSite = process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined;
@@ -37,6 +45,8 @@ export const env = {
   SMTP_USER: opt("SMTP_USER"),
   SMTP_PASS: opt("SMTP_PASS"),
   MAIL_FROM: str("MAIL_FROM", "Neo Mall <no-reply@neomall.mn>"),
+  /** New accounts must confirm their email before signing in. Defaults to on only when SMTP is set, since without it no email arrives. */
+  REQUIRE_EMAIL_VERIFICATION: bool("REQUIRE_EMAIL_VERIFICATION", Boolean(opt("SMTP_HOST"))),
 
   CLOUDINARY_CLOUD_NAME: opt("CLOUDINARY_CLOUD_NAME"),
   CLOUDINARY_API_KEY: opt("CLOUDINARY_API_KEY"),

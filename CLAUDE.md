@@ -20,6 +20,7 @@ npm run typecheck      # tsc --noEmit (TypeScript pinned to 5.x; TS 7 breaks @ve
 npm run db:migrate     # prisma migrate dev  (prisma.config.ts reads DATABASE_URL_UNPOOLED ?? DIRECT_URL ?? DATABASE_URL)
 npx neon@latest env pull   # refresh Neon vars in .env (project linked via .neon + neon.ts; neon CLI is not installed globally)
 npm run db:seed        # prisma/seed.ts: categories, brands, 18 products, banners, admin from ADMIN_EMAIL/PASSWORD
+npm run db:admin       # prisma/admin.ts: only the admin account (create, or reset password + promote) from ADMIN_EMAIL/PASSWORD
 npx prisma generate    # → src/generated/prisma (gitignored; postinstall runs it)
 
 # web
@@ -36,7 +37,7 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
 | `app.ts` / `server.ts` | Express app (also the Vercel entrypoint; strips a leading `/api`) / local listen. Deployed as the `api` service of the root `vercel.json` (services: `/api/*` → api, rest → web; cron daily for Hobby, set `* * * * *` on Pro; region sin1) |
 | `config/env.ts` | **All** env vars, typed. Add new ones here and to `.env.example` |
 | `routes/index.ts` | Every route in one file. **Order matters**: fixed paths before `/:param` (`/order/me`, `/order/bulk-status`, `/payment/:provider/callback` before `/payment/:provider/:orderId`) |
-| `controllers/auth` | sign-up/in/out, refresh (httpOnly cookie `nm_refresh`), verify-email, reset password. Exports `phoneSchema`, `publicUser` |
+| `controllers/auth` | sign-up/in/out, refresh (httpOnly cookie `nm_refresh`), verify-email, reset password. Email confirmation is enforced only when `REQUIRE_EMAIL_VERIFICATION` (default: on iff `SMTP_HOST` set); otherwise sign-up creates verified users. Exports `phoneSchema`, `publicUser` |
 | `controllers/catalog` | Category (tree via parentId, cycle check), Brand, Banner CRUD |
 | `controllers/product` | list (filters, facets, `ids`, admin `includeInactive`/`lowStock`), detail by slug **or** UUID + `similar`, CRUD |
 | `controllers/order` | create, admin list, `/me`, detail, PATCH status (admin) or cancel (owner), bulk-status |
