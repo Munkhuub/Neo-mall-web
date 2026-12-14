@@ -58,6 +58,9 @@ const formatAddress = (a: NonNullable<CreateOrderInput["address"]>) => {
   );
 };
 
+/** Unpaid, unexpired orders one account may have at a time. */
+const MAX_OPEN_ORDERS = 3;
+
 const newOrderNumber = () => {
   const ub = new Date(Date.now() + 8 * 3600_000);
   const ymd = ub.toISOString().slice(2, 10).replace(/-/g, "");
@@ -69,6 +72,11 @@ const newOrderNumber = () => {
  * inside the same transaction that creates the order.
  */
 export const createOrder = async (userId: string, input: CreateOrderInput) => {
+  // Unpaid orders hold stock: one account may not lock up the shop's stock with many of them.
+  const open = await prisma.order.count({ where: { userId, status: "PENDING_PAYMENT", expiresAt: { gt: new Date() } } });
+  if (open >= MAX_OPEN_ORDERS) {
+    throw conflict(`Танд төлөгдөөгүй ${open} захиалга байна. Эхлээд тэдгээрийг төлөх эсвэл цуцална уу.`);
+  }
   // Merge duplicate lines.
   const quantities = new Map<string, number>();
   for (const item of input.items) {
@@ -205,11 +213,11 @@ export const updateOrderStatus = async (orderId: string, status: OrderStatus, ac
 };
 
 /** Called by Vercel Cron every minute. */
-export const cancelExpiredOrders = async (checkPendingPayments: (orderId: string) => Promise<void>) => {
+export const cancelExpiredOrders = async (checkPendingPayments: (orderId: string) => Promise<void>, limit = 100) => {
   const expired = await prisma.order.findMany({
     where: { status: "PENDING_PAYMENT", expiresAt: { lt: new Date() } },
     select: { id: true, orderNumber: true },
-    take: 100,
+    take: limit,
     orderBy: { expiresAt: "asc" },
   });
   let canceled = 0;

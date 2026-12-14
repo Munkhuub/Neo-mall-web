@@ -1,5 +1,5 @@
 // Wishlist, dashboard, cron and upload-signature handlers.
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { env } from "../config/env";
@@ -92,7 +92,9 @@ export const dashboardSummary = async (_req: Request, res: Response) => {
 // ── Internal (Vercel Cron) ─────────────────────────────────
 export const cronCancelExpired = async (req: Request, res: Response) => {
   if (!env.CRON_SECRET) throw new HttpError(503, "CRON_SECRET is not configured");
-  if (req.headers.authorization !== `Bearer ${env.CRON_SECRET}`) throw unauthorized();
+  const given = Buffer.from(req.headers.authorization ?? "");
+  const expected = Buffer.from(`Bearer ${env.CRON_SECRET}`);
+  if (given.length !== expected.length || !timingSafeEqual(given, expected)) throw unauthorized();
   res.json(await cancelExpiredOrders(checkOrderPayments));
 };
 

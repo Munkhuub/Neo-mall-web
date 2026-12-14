@@ -19,7 +19,7 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
   }
   if (err instanceof Prisma.PrismaClientKnownRequestError) {
     if (err.code === "P2002") {
-      res.status(409).json({ message: "Давхардсан утга байна", details: err.meta });
+      res.status(409).json({ message: "Давхардсан утга байна" });
       return;
     }
     if (err.code === "P2025") {

@@ -21,6 +21,8 @@ type Payload = {
   providerPaymentId?: string;
   /** When the customer's check button last asked the provider (ISO time). */
   checkedAt?: string;
+  /** When a callback last made us ask the provider (ISO time). */
+  callbackAt?: string;
   refund?: {
     ok: boolean;
     manual?: boolean;
@@ -290,6 +292,22 @@ export const markManuallyRefunded = async (paymentId: string, adminId: string, n
  */
 export type CheckMode = "final" | "poll" | "manual";
 const MANUAL_CHECK_INTERVAL_MS = 30_000;
+/** Anyone can call the callback URL; asking the provider once per 10 s per payment stops a flood reaching QPay. */
+const CALLBACK_CHECK_INTERVAL_MS = 10_000;
+
+/**
+ * Claims the right to ask the provider about this payment now: false if it was asked through `field`
+ * within `intervalMs`, or if a concurrent request claimed it first (the row changed since it was read).
+ */
+const claimCheck = async (payment: Payment, field: "checkedAt" | "callbackAt", intervalMs: number) => {
+  const last = payloadOf(payment)[field];
+  if (last && Date.now() - Date.parse(last) < intervalMs) return false;
+  const { count } = await prisma.payment.updateMany({
+    where: { id: payment.id, updatedAt: payment.updatedAt },
+    data: { payload: json({ ...payloadOf(payment), [field]: new Date().toISOString() }) },
+  });
+  return count === 1;
+};
 
 /** Asks the providers about the order's open payments and applies the result. */
 export const checkOrderPayments = async (orderId: string, mode: CheckMode = "final") => {
@@ -299,14 +317,7 @@ export const checkOrderPayments = async (orderId: string, mode: CheckMode = "fin
   for (const payment of pending) {
     const provider = providerByMethod(payment.method);
     if (!provider.pollStatus && mode === "poll") continue;
-    if (!provider.pollStatus && mode === "manual") {
-      const last = payloadOf(payment).checkedAt;
-      if (last && Date.now() - Date.parse(last) < MANUAL_CHECK_INTERVAL_MS) continue;
-      await prisma.payment.update({
-        where: { id: payment.id },
-        data: { payload: json({ ...payloadOf(payment), checkedAt: new Date().toISOString() }) },
-      });
-    }
+    if (!provider.pollStatus && mode === "manual" && !(await claimCheck(payment, "checkedAt", MANUAL_CHECK_INTERVAL_MS))) continue;
     try {
       const result = await provider.checkPayment(payment);
       if (result.status === "PAID") await processPaidPayment(payment.id, result);
@@ -361,6 +372,7 @@ export const handleCallback = async (providerKey: string, query: Record<string, 
     return { ok: false };
   }
   if (payment.status === "PAID" || payment.status === "REFUNDED") return { ok: true };
+  if (!(await claimCheck(payment, "callbackAt", CALLBACK_CHECK_INTERVAL_MS))) return { ok: true };
   const result = await provider.checkPayment(payment);
   if (result.status === "PAID") await processPaidPayment(payment.id, result);
   else if (result.status === "FAILED") {
