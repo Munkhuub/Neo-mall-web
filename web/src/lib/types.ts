@@ -77,6 +77,10 @@ export type PaymentSummary = {
   amount: number;
   paidAt: string | null;
   createdAt: string;
+  /** Admins only (order detail): why the provider would not create the payment, e.g. a QPay error. */
+  error?: string | null;
+  /** Admins only (order detail): a refund that failed, or one to make by hand (`error` says how). */
+  refund?: { manual: boolean; error: string | null } | null;
 };
 
 export type PublicPayment = PaymentSummary & {

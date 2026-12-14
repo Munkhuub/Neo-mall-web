@@ -28,7 +28,7 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
       setOrder({ ...order!, ...data.order });
       toast.success(`Төлөв: ${orderStatusLabel[status]}`);
       for (const r of data.refunds) {
-        if (!r.ok) toast.warning(r.manual ? "Төлбөрийг үйлчилгээ үзүүлэгчийн мерчант порталаар гараар буцаана уу." : `Буцаалт амжилтгүй: ${r.message}`, { duration: 10000 });
+        if (!r.ok) toast.warning(r.manual ? r.message : `Буцаалт амжилтгүй: ${r.message}`, { duration: 10000 });
       }
       load();
     } catch (e) {
@@ -74,7 +74,20 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
               <table className="w-full text-sm">
                 <tbody className="divide-y">
                   {order.payments.map((p) => (
-                    <tr key={p.id}><td className="py-2">{paymentMethodLabel[p.method]}</td><td className="py-2">{paymentStatusLabel[p.status]}</td><td className="py-2 tabular-nums">{formatPrice(p.amount)}</td><td className="py-2 text-gray-500">{p.paidAt ? formatDate(p.paidAt) : formatDate(p.createdAt)}</td></tr>
+                    <tr key={p.id} className="align-top">
+                      <td className="py-2">{paymentMethodLabel[p.method]}</td>
+                      <td className="py-2">
+                        {paymentStatusLabel[p.status]}
+                        {p.error && <p className="text-xs text-red-700">{p.error}</p>}
+                        {p.refund && (
+                          <p className="text-xs text-amber-800">
+                            {p.refund.manual ? (p.refund.error ?? "Гараар буцаана уу.") : `Буцаалт амжилтгүй${p.refund.error ? `: ${p.refund.error}` : ""}`}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-2 tabular-nums">{formatPrice(p.amount)}</td>
+                      <td className="py-2 text-gray-500">{p.paidAt ? formatDate(p.paidAt) : formatDate(p.createdAt)}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>

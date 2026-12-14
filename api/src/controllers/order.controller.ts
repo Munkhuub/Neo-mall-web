@@ -4,6 +4,7 @@ import { badRequest, forbidden, notFound, paged, pageParams, parse } from "../li
 import { OrderStatus, Prisma, prisma } from "../lib/prisma";
 import { currentUser, isAdmin } from "../middlewares/auth";
 import { cancelOrder, createOrder as createOrderService, orderInclude, updateOrderStatus } from "../services/order.service";
+import { paymentIssues } from "../services/payment.service";
 import { phoneSchema } from "./auth.controller";
 
 const statusSchema = z.enum(Object.values(OrderStatus) as [OrderStatus, ...OrderStatus[]]);
@@ -78,11 +79,18 @@ export const getOrder = async (req: Request, res: Response) => {
   const orderId = z.uuid().parse(req.params.orderId);
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { ...orderInclude, user: { select: { id: true, email: true, name: true, phoneNumber: true } } },
+    include: {
+      ...orderInclude,
+      payments: { ...orderInclude.payments, select: { ...orderInclude.payments.select, payload: true } },
+      user: { select: { id: true, email: true, name: true, phoneNumber: true } },
+    },
   });
   if (!order) throw notFound("Захиалга олдсонгүй");
-  if (!isAdmin(req) && order.userId !== currentUser(req).id) throw forbidden();
-  res.json(order);
+  const admin = isAdmin(req);
+  if (!admin && order.userId !== currentUser(req).id) throw forbidden();
+  // The payload never leaves the API; admins get why a payment failed or still needs a refund.
+  const payments = order.payments.map(({ payload, ...p }) => (admin ? { ...p, ...paymentIssues(payload) } : p));
+  res.json({ ...order, payments });
 };
 
 /** Admins move an order through fulfilment or cancel it; customers may only cancel their unpaid order. */

@@ -22,10 +22,26 @@ type Payload = {
   /** When the customer's check button last asked the provider (ISO time). */
   checkedAt?: string;
   refund?: { ok: boolean; manual?: boolean; reason: string; error?: string; at: string };
+  /** Why the provider would not create the payment, and its raw answer. */
+  error?: string;
+  detail?: unknown;
 };
 
 const payloadOf = (p: { payload: unknown }): Payload => (p.payload as Payload | null) ?? {};
 const json = (value: unknown) => value as Prisma.InputJsonValue;
+
+/** The text an admin sees for a failed provider call: a ProviderError's reason, without the "qpay: " prefix. */
+const errorText = (error: unknown) =>
+  error instanceof ProviderError ? error.reason : error instanceof Error ? error.message : String(error);
+
+/** For admins: why a payment failed, and a refund that failed or has to be made by hand. */
+export const paymentIssues = (payload: unknown) => {
+  const { error, refund } = (payload as Payload | null) ?? {};
+  return {
+    error: error ?? null,
+    refund: refund && !refund.ok ? { manual: Boolean(refund.manual), error: refund.error ?? null } : null,
+  };
+};
 
 export const publicPayment = (p: Payment) => ({
   id: p.id,
@@ -108,7 +124,7 @@ export const createPayment = async (
       where: { id: payment.id },
       data: {
         status: "FAILED",
-        payload: json({ error: error instanceof Error ? error.message : String(error), detail: (error as ProviderError).detail }),
+        payload: json({ error: errorText(error), detail: (error as ProviderError).detail }),
       },
     });
     logError("payment", `${provider.label} createPayment failed`, error, { orderId });
@@ -203,7 +219,7 @@ export const refundPayment = async (paymentId: string, reason: string) => {
   } catch (error) {
     const manual = error instanceof ManualRefundRequired;
     if (!manual) logError("payment", "Refund failed", error, { paymentId });
-    const message = error instanceof Error ? error.message : String(error);
+    const message = errorText(error);
     await prisma.payment.update({
       where: { id: paymentId },
       data: { payload: json({ ...payloadOf(payment), refund: { ok: false, manual, reason, error: message, at } }) },

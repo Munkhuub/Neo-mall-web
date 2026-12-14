@@ -74,18 +74,23 @@ export interface PaymentProvider {
 export class ProviderError extends Error {
   constructor(
     public provider: string,
-    message: string,
+    /** What went wrong, without the "qpay: " prefix that `message` carries for the logs. Admins see this. */
+    public reason: string,
     public detail?: unknown,
     /** HTTP status of the provider's response, when there was one. */
     public status?: number,
   ) {
-    super(`${provider}: ${message}`);
+    super(`${provider}: ${reason}`);
   }
 }
 
+/** The money has to go back outside the provider's API. The message (Mongolian) tells the admin how. */
 export class ManualRefundRequired extends Error {
-  constructor(provider: string) {
-    super(`${provider}: refunds must be made in the provider's merchant portal`);
+  constructor(
+    public provider: string,
+    message = "Төлбөрийг үйлчилгээ үзүүлэгчийн мерчант порталаар гараар буцаана уу.",
+  ) {
+    super(message);
   }
 }
 

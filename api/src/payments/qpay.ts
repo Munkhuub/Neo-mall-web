@@ -5,7 +5,9 @@
 // - answer the callback (a GET, with ?qpay_payment_id=) with HTTP 200 and the body "SUCCESS", nothing else;
 // - sender_invoice_no is unique, without special characters;
 // - refunds through the API work for card payments only.
+// Errors come back as {"error": "INVOICE_CODE_INVALID", ...}; qpay-errors.ts has each key's Mongolian text.
 import { env } from "../config/env";
+import { describeQpayError } from "./qpay-errors";
 import {
   callbackQuery,
   fetchJson,
@@ -43,14 +45,25 @@ type CheckResponse = {
   }[];
 };
 
+/** fetchJson for QPay: an error's key becomes its Mongolian text, e.g. "Нэхэмжлэлийн код буруу (INVOICE_CODE_INVALID)". */
+const qpayFetch = async <T>(path: string, init: RequestInit): Promise<T> => {
+  try {
+    return await fetchJson<T>("qpay", `${cfg.baseUrl}${path}`, init);
+  } catch (error) {
+    if (!(error instanceof ProviderError)) throw error;
+    const text = describeQpayError(error.detail);
+    throw text ? new ProviderError("qpay", text, error.detail, error.status) : error;
+  }
+};
+
 const getToken = () =>
   tokens.get(async () => {
     const basic = Buffer.from(`${cfg.clientId}:${cfg.clientSecret}`).toString("base64");
-    const data = await fetchJson<TokenResponse>("qpay", `${cfg.baseUrl}/auth/token`, {
+    const data = await qpayFetch<TokenResponse>("/auth/token", {
       method: "POST",
       headers: { Authorization: `Basic ${basic}` },
     });
-    if (!data?.access_token) throw new ProviderError("qpay", "No access_token in the token response");
+    if (!data?.access_token) throw new ProviderError("qpay", "QPay токен олгосонгүй (хариунд access_token алга)", data);
     // QPay returns expires_in as a Unix timestamp; accept a duration too.
     const expiresAt =
       data.expires_in > 1e9 ? data.expires_in * 1000 : Date.now() + data.expires_in * 1000;
@@ -84,7 +97,7 @@ export const qpay: PaymentProvider = {
 
   async createPayment(input) {
     const data = await withToken((headers) =>
-      fetchJson<InvoiceResponse>("qpay", `${cfg.baseUrl}/invoice`, {
+      qpayFetch<InvoiceResponse>("/invoice", {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -97,7 +110,7 @@ export const qpay: PaymentProvider = {
         }),
       }),
     );
-    if (!data?.invoice_id) throw new ProviderError("qpay", "Invoice was not created", data);
+    if (!data?.invoice_id) throw new ProviderError("qpay", "Нэхэмжлэл үүссэнгүй (хариунд invoice_id алга)", data);
     return {
       providerRef: data.invoice_id,
       public: {
@@ -113,7 +126,7 @@ export const qpay: PaymentProvider = {
   async checkPayment(payment: StoredPayment) {
     if (!payment.providerRef) return { status: "PENDING", raw: null };
     const data = await withToken((headers) =>
-      fetchJson<CheckResponse>("qpay", `${cfg.baseUrl}/payment/check`, {
+      qpayFetch<CheckResponse>("/payment/check", {
         method: "POST",
         headers,
         body: JSON.stringify({
@@ -138,12 +151,17 @@ export const qpay: PaymentProvider = {
   async refund(payment) {
     const payload = payment.payload as { providerPaymentId?: string; lastCheck?: CheckResponse } | null;
     const paymentId = payload?.providerPaymentId;
-    if (!paymentId) throw new ProviderError("qpay", "No QPay payment_id stored for refund");
+    if (!paymentId) throw new ProviderError("qpay", "QPay-ийн гүйлгээний дугаар (payment_id) хадгалагдаагүй тул буцаах боломжгүй");
     // QPay refunds card payments only; a bank-app (P2P) transfer has to be paid back by hand.
     const row = payload?.lastCheck?.rows?.find((r) => r.payment_id === paymentId);
-    if (row?.payment_type && row.payment_type !== "CARD") throw new ManualRefundRequired("qpay");
+    if (row?.payment_type && row.payment_type !== "CARD") {
+      throw new ManualRefundRequired(
+        "qpay",
+        "Банкны аппаар төлсөн тул QPay-ээр буцаах боломжгүй. Харилцагчтай холбогдож, дансанд нь гараар шилжүүлнэ үү.",
+      );
+    }
     await withToken((headers) =>
-      fetchJson("qpay", `${cfg.baseUrl}/payment/refund/${paymentId}`, {
+      qpayFetch(`/payment/refund/${paymentId}`, {
         method: "DELETE",
         headers,
         body: JSON.stringify({ note: "Neo Mall захиалгын буцаалт" }),

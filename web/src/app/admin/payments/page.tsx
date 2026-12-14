@@ -79,7 +79,9 @@ export default function PaymentsReportPage() {
                 <Link href={`/admin/orders/${p.orderId}`} className="font-medium underline">#{p.order.orderNumber}</Link>
                 <span>{paymentMethodLabel[p.method]}</span>
                 <span className="tabular-nums">{formatPrice(p.amount)}</span>
-                <span className="text-amber-800">{p.refund?.manual ? "Гараар буцаах" : p.refund?.error ?? "Буцаалт хүлээгдэж буй"}</span>
+                <span className="text-amber-800">
+                  {!p.refund ? "Буцаалт хүлээгдэж буй" : p.refund.manual ? (p.refund.error ?? "Гараар буцаах") : `Буцаалт амжилтгүй${p.refund.error ? `: ${p.refund.error}` : ""}`}
+                </span>
               </li>
             ))}
           </ul>
