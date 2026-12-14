@@ -38,7 +38,7 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
         onChange={(e) => setTerm(e.target.value)}
         placeholder="Бүтээгдэхүүн, загвар, брэнд хайх…"
         aria-label="Хайх"
-        className="h-11 w-full rounded-lg border-2 border-primary/80 bg-white pl-4 pr-14 text-sm outline-none focus:border-primary"
+        className="h-11 w-full rounded-lg border-2 border-primary/80 bg-white pl-4 pr-14 text-base outline-none focus:border-primary sm:text-sm"
       />
       <button type="submit" aria-label="Хайх" className="absolute right-1 top-1 grid h-9 w-11 place-items-center rounded-md bg-primary text-primary-foreground">
         <Search className="size-4" />

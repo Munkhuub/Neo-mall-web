@@ -78,20 +78,22 @@ function ServiceStrip({ freeFrom, methods }: { freeFrom: number; methods: Paymen
       title: freeFrom > 0 ? "Үнэгүй хүргэлт" : "Шуурхай хүргэлт",
       text: freeFrom > 0 ? `${freeFrom.toLocaleString("en-US")}₮-өөс дээш захиалгад` : SITE.deliveryNote,
     },
-    { icon: CreditCard, title: "Хуваан төлөх", text: bnpl.length ? bnpl.join(", ") : "QPay-ээр шууд төлөх" },
+    bnpl.length
+      ? { icon: CreditCard, title: "Хуваан төлөх", text: bnpl.join(", ") }
+      : { icon: CreditCard, title: "Онлайн төлбөр", text: "QPay · бүх банкны апп" },
     { icon: ShieldCheck, title: "Албан ёсны баталгаа", text: "Бараа бүр баталгаат хугацаатай" },
     { icon: Headset, title: "Зөвлөгөө авах", text: `${SITE.hotline} · ${SITE.hours}` },
   ];
   return (
     <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
       {tiles.map(({ icon: Icon, title, text }) => (
-        <li key={title} className="flex items-center gap-3 rounded-xl border bg-white p-3 sm:p-4">
-          <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary/10 text-primary-ink">
+        <li key={title} className="flex flex-col items-start gap-2 rounded-xl border bg-white p-3 sm:flex-row sm:items-center sm:gap-3 sm:p-4">
+          <span className="grid size-9 shrink-0 sm:size-10 place-items-center rounded-full bg-primary/10 text-primary-ink">
             <Icon className="size-5" />
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-semibold">{title}</span>
-            <span className="block truncate text-xs text-gray-500">{text}</span>
+            <span className="block text-sm font-semibold leading-5">{title}</span>
+            <span className="line-clamp-2 text-xs text-gray-500">{text}</span>
           </span>
         </li>
       ))}
@@ -138,7 +140,7 @@ export default async function HomePage() {
 
       {tree.length > 0 && (
         <section className="mt-8" aria-label="Ангилал">
-          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-8 lg:px-0">
+          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fit,minmax(0,1fr))] lg:px-0">
             {tree.slice(0, 8).map((c) => (
               <li key={c.id} className="w-24 shrink-0 lg:w-auto">
                 <Link href={`/products?category=${c.slug}`} className="flex h-full flex-col items-center gap-2 rounded-xl border bg-white p-3 text-center transition hover:border-primary hover:shadow-sm">

@@ -7,7 +7,9 @@ import { CompareButton } from "./CompareButton";
 import { QuickAdd } from "./QuickAdd";
 import { WishlistButton } from "./WishlistButton";
 
-export function StockState({ stock, className = "" }: { stock: number; className?: string }) {
+/** `quiet`: say nothing while plenty is in stock (cards), only "few left" or "sold out". */
+export function StockState({ stock, className = "", quiet = false }: { stock: number; className?: string; quiet?: boolean }) {
+  if (quiet && stock > 5) return null;
   const [dot, text] =
     stock > 5 ? ["bg-green-500", "Бэлэн"] : stock > 0 ? ["bg-amber-500", `Цөөн үлдсэн (${stock})`] : ["bg-gray-400", "Дууссан"];
   return (
@@ -48,7 +50,7 @@ export function ProductCard({ product, methods, priority = false }: { product: P
         <Link href={`/products/${product.slug}`} className="line-clamp-2 min-h-10 text-sm font-medium leading-5 hover:text-primary-ink">
           {product.name}
         </Link>
-        <StockState stock={product.stock} />
+        <StockState stock={product.stock} quiet />
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           <div className="min-w-0">
             {product.salePrice && <div className="text-xs text-gray-400 line-through">{formatPrice(product.price)}</div>}
@@ -79,7 +81,7 @@ export function ProductGrid({ products, methods }: { products: Product[]; method
 /** One line of cards: swipes on small screens, a 5-column grid on large ones. */
 export function ProductRow({ products, methods }: { products: Product[]; methods?: PaymentOption[] | null }) {
   return (
-    <div className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:grid lg:grid-cols-5 lg:overflow-visible lg:px-0 lg:pb-0">
+    <div className="-mx-4 flex snap-x scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 lg:mx-0 lg:scroll-px-0 lg:grid lg:grid-cols-5 lg:overflow-visible lg:px-0 lg:pb-0">
       {products.map((p) => (
         <div key={p.id} className="w-44 shrink-0 snap-start sm:w-52 lg:w-auto">
           <ProductCard product={p} methods={methods} />

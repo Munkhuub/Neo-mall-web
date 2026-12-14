@@ -78,9 +78,9 @@ function FilterPanel({ facets }: { facets: Facets }) {
             });
           }}
         >
-          <input inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))} placeholder={String(facets.price.min)} aria-label="Доод үнэ" className="h-9 w-full rounded-md border px-2 text-sm" />
+          <input inputMode="numeric" value={min} onChange={(e) => setMin(e.target.value.replace(/\D/g, ""))} placeholder={String(facets.price.min)} aria-label="Доод үнэ" className="h-9 w-full rounded-md border px-2 text-base sm:text-sm" />
           <span className="text-gray-400">–</span>
-          <input inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ""))} placeholder={String(facets.price.max)} aria-label="Дээд үнэ" className="h-9 w-full rounded-md border px-2 text-sm" />
+          <input inputMode="numeric" value={max} onChange={(e) => setMax(e.target.value.replace(/\D/g, ""))} placeholder={String(facets.price.max)} aria-label="Дээд үнэ" className="h-9 w-full rounded-md border px-2 text-base sm:text-sm" />
           <button type="submit" className="h-9 rounded-md bg-primary px-3 text-sm text-primary-foreground">OK</button>
         </form>
         <p className="mt-1 text-xs text-gray-400">
@@ -147,7 +147,7 @@ export function SortSelect() {
       aria-label="Эрэмбэлэх"
       value={params.get("sort") ?? "newest"}
       onChange={(e) => update((sp) => sp.set("sort", e.target.value))}
-      className="h-9 rounded-md border bg-white px-2 text-sm"
+      className="h-9 rounded-md border bg-white px-2 text-base sm:text-sm"
     >
       <option value="newest">Шинэ</option>
       <option value="price_asc">Үнэ өсөхөөр</option>

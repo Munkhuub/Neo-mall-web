@@ -194,7 +194,7 @@ export default async function ProductPage({ params }: { params: Params }) {
             <Headset className="mt-0.5 size-5 shrink-0 text-primary-ink" />
             <div>
               <div className="font-semibold">Тусламж хэрэгтэй юу?</div>
-              <div className="text-gray-500">Мэргэжилтэнтэй холбогдох: <b className="text-gray-800">{SITE.hotline}</b></div>
+              <div className="text-gray-500">Мэргэжилтэнтэй холбогдох: <b className="whitespace-nowrap text-gray-800">{SITE.hotline}</b></div>
             </div>
           </a>
         </aside>

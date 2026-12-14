@@ -12,7 +12,7 @@ type Props = React.InputHTMLAttributes<HTMLInputElement> & {
 };
 
 const control =
-  "w-full rounded-md border bg-white px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-red-500";
+  "w-full rounded-md border bg-white px-3 text-base outline-none sm:text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 aria-[invalid=true]:border-red-500";
 
 /** Formik-bound field with label and error message. */
 export function Field({ name, label, hint, as = "input", children, className, ...rest }: Props) {

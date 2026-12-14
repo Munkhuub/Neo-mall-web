@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { Clock, Mail, MapPin, Phone } from "lucide-react";
 import { Logo } from "@/components/common/Logo";
+import { getPaymentConfig } from "@/lib/server-api";
 import { SITE } from "@/lib/site";
 
 const col = "space-y-2.5 text-sm text-gray-600";
 
-export function Footer() {
+export async function Footer() {
+  // Only the methods customers can actually use today.
+  const methods = (await getPaymentConfig())?.methods ?? [];
   return (
     <footer className="mt-16 border-t bg-white">
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
@@ -46,8 +49,8 @@ export function Footer() {
             <li><Link href="/help#warranty">Баталгаат хугацаа</Link></li>
           </ul>
           <div className="mt-4 flex flex-wrap gap-1.5">
-            {["QPay", "StorePay", "Pocket Zero"].map((m) => (
-              <span key={m} className="rounded border px-2 py-1 text-xs font-medium text-gray-600">{m}</span>
+            {methods.map((m) => (
+              <span key={m.key} className="rounded border px-2 py-1 text-xs font-medium text-gray-600">{m.label}</span>
             ))}
           </div>
         </div>

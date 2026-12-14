@@ -39,7 +39,7 @@ export function BuyBox({ product }: { product: Product }) {
         </div>
       )}
       <div className="flex gap-2">
-        <button onClick={() => addToCart() !== "out-of-stock" && openCart(true)} disabled={out} className="h-12 flex-1 rounded-lg border-2 border-primary font-semibold text-primary-ink hover:bg-primary/5 disabled:border-gray-300 disabled:text-gray-400">
+        <button onClick={() => addToCart() !== "out-of-stock" && openCart(true)} disabled={out} className="h-12 flex-1 whitespace-nowrap rounded-lg border-2 border-primary px-2 text-[15px] font-semibold text-primary-ink sm:text-base hover:bg-primary/5 disabled:border-gray-300 disabled:text-gray-400">
           {out ? "Нөөцөд байхгүй" : "Сагсанд нэмэх"}
         </button>
         {!out && (
@@ -48,7 +48,7 @@ export function BuyBox({ product }: { product: Product }) {
               addToCart();
               router.push("/checkout");
             }}
-            className="h-12 flex-1 rounded-lg bg-primary font-semibold text-primary-foreground hover:opacity-90"
+            className="h-12 flex-1 whitespace-nowrap rounded-lg bg-primary px-2 text-[15px] font-semibold text-primary-foreground hover:opacity-90 sm:text-base"
           >
             Шууд авах
           </button>

@@ -112,6 +112,8 @@ function Checkout() {
   const [configFailed, setConfigFailed] = useState(false);
   const [storepayLimit, setStorepayLimit] = useState<{ phone: string; amount: number } | null>(null);
   const [checkingLimit, setCheckingLimit] = useState(false);
+  // Set once the order exists: the cart is emptied then, and the page must not bounce to the empty cart.
+  const [placed, setPlaced] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -122,13 +124,21 @@ function Checkout() {
   }, []);
 
   useEffect(() => {
-    if (mounted && !items.length) router.replace("/cart");
-  }, [mounted, items.length, router]);
+    if (mounted && !items.length && !placed) router.replace("/cart");
+  }, [mounted, items.length, placed, router]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [step]);
 
+  if (placed) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-24 text-center">
+        <Loader2 className="size-8 animate-spin text-primary-ink" />
+        <p className="font-medium">Захиалга үүслээ. Төлбөр бэлдэж байна…</p>
+      </div>
+    );
+  }
   if (!mounted || !items.length) return null;
 
   const methods = config?.methods ?? [];
@@ -187,6 +197,7 @@ function Checkout() {
       toast.error(errorMessage(e, "Захиалга үүсгэж чадсангүй"));
       return;
     }
+    setPlaced(true);
     clear();
     try {
       await api.post(`/payment/${values.payment}/${order.id}`, { phoneNumber: values.phoneNumber });
