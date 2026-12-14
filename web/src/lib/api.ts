@@ -19,6 +19,11 @@ export const refreshSession = () => {
   refreshing ??= axios
     .get("/api/auth/refresh", { withCredentials: true })
     .then(({ data }) => {
+      // A guest gets { accessToken: null }.
+      if (!data?.accessToken) {
+        useAuthStore.getState().clearSession();
+        return null;
+      }
       useAuthStore.getState().setSession(data.accessToken, data.user);
       return data.accessToken as string;
     })

@@ -97,18 +97,26 @@ export const signIn = async (req: Request, res: Response) => {
   res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
 };
 
+/**
+ * Every page asks this on load. A visitor without a valid session gets 200 with nulls rather than 401,
+ * so guests don't see a failed request in the browser console on every page.
+ */
 export const refresh = async (req: Request, res: Response) => {
+  const guest = () => res.json({ accessToken: null, user: null });
   const token = req.cookies?.[REFRESH_COOKIE];
-  if (!token) throw unauthorized();
+  if (!token) return guest();
   let userId: string;
   try {
     userId = verifyRefreshToken(token);
   } catch {
     res.clearCookie(REFRESH_COOKIE, { path: "/" });
-    throw unauthorized("Session expired");
+    return guest();
   }
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) throw unauthorized();
+  if (!user) {
+    res.clearCookie(REFRESH_COOKIE, { path: "/" });
+    return guest();
+  }
   setRefreshCookie(res, user.id); // sliding session
   res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
 };
