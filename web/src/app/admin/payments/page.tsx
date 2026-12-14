@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle } from "lucide-react";
 import { btnOutline, input, PageTitle, td, th } from "@/components/admin/AdminShell";
+import { MarkRefundedButton } from "@/components/admin/MarkRefundedButton";
 import { api } from "@/lib/api";
 import { formatDate, formatPrice, orderStatusLabel, paymentMethodLabel, paymentStatusLabel } from "@/lib/format";
 import type { OrderStatus, PaymentMethod, PaymentStatus } from "@/lib/types";
@@ -12,7 +13,7 @@ type Row = { method: PaymentMethod; paidCount: number; gross: number; fee: numbe
 type Item = {
   id: string; orderId: string; method: PaymentMethod; status: PaymentStatus; amount: number; providerRef: string | null;
   createdAt: string; paidAt: string | null;
-  order: { orderNumber: string; status?: OrderStatus };
+  order: { orderNumber: string; status?: OrderStatus; phoneNumber?: string };
   refund: { ok: boolean; manual?: boolean; reason: string; error?: string } | null;
 };
 type Report = { methods: Row[]; needsRefund: Item[]; recent: Item[] };
@@ -72,16 +73,18 @@ export default function PaymentsReportPage() {
       {!!data?.needsRefund.length && (
         <section className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-5">
           <h2 className="mb-1 flex items-center gap-2 font-semibold text-amber-900"><AlertTriangle className="size-5" /> Буцаах шаардлагатай төлбөр ({data.needsRefund.length})</h2>
-          <p className="mb-3 text-sm text-amber-900">Мөнгө орж ирсэн ч захиалга цуцлагдсан эсвэл давхар төлөгдсөн. StorePay, Pocket Zero-ийн буцаалтыг мерчант порталаар хийнэ.</p>
+          <p className="mb-3 text-sm text-amber-900">Мөнгө орж ирсэн ч захиалга цуцлагдсан эсвэл давхар төлөгдсөн. Мөнгийг буцаасныхаа дараа &quot;Буцаасан&quot; товчийг дарж тэмдэглэнэ.</p>
           <ul className="space-y-1 text-sm">
             {data.needsRefund.map((p) => (
-              <li key={p.id} className="flex flex-wrap gap-x-3">
+              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Link href={`/admin/orders/${p.orderId}`} className="font-medium underline">#{p.order.orderNumber}</Link>
                 <span>{paymentMethodLabel[p.method]}</span>
                 <span className="tabular-nums">{formatPrice(p.amount)}</span>
+                {p.order.phoneNumber && <a href={`tel:${p.order.phoneNumber}`} className="tabular-nums underline">{p.order.phoneNumber}</a>}
                 <span className="text-amber-800">
                   {!p.refund ? "Буцаалт хүлээгдэж буй" : p.refund.manual ? (p.refund.error ?? "Гараар буцаах") : `Буцаалт амжилтгүй${p.refund.error ? `: ${p.refund.error}` : ""}`}
                 </span>
+                <MarkRefundedButton paymentId={p.id} amount={p.amount} onDone={load} />
               </li>
             ))}
           </ul>

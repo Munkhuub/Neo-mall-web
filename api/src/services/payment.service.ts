@@ -21,7 +21,17 @@ type Payload = {
   providerPaymentId?: string;
   /** When the customer's check button last asked the provider (ISO time). */
   checkedAt?: string;
-  refund?: { ok: boolean; manual?: boolean; reason: string; error?: string; at: string };
+  refund?: {
+    ok: boolean;
+    manual?: boolean;
+    reason: string;
+    error?: string;
+    at: string;
+    /** Set when an admin paid the money back by hand and marked it done. */
+    markedBy?: string;
+    markedAt?: string;
+    note?: string;
+  };
   /** Why the provider would not create the payment, and its raw answer. */
   error?: string;
   detail?: unknown;
@@ -40,6 +50,8 @@ export const paymentIssues = (payload: unknown) => {
   return {
     error: error ?? null,
     refund: refund && !refund.ok ? { manual: Boolean(refund.manual), error: refund.error ?? null } : null,
+    /** Paid back by hand and marked done by an admin. */
+    refundedByHand: refund?.markedAt ? { at: refund.markedAt, note: refund.note ?? null } : null,
   };
 };
 
@@ -226,6 +238,46 @@ export const refundPayment = async (paymentId: string, reason: string) => {
     });
     return { paymentId, ok: false, manual, message };
   }
+};
+
+/**
+ * An admin paid the money back outside the provider's API (a bank transfer for a QPay bank-app payment,
+ * StorePay/Pocket's merchant portal) and marks it done: the payment becomes REFUNDED, so it leaves the
+ * report's "needs refund" list and counts as refunded.
+ */
+export const markManuallyRefunded = async (paymentId: string, adminId: string, note?: string) => {
+  const payment = await prisma.payment.findUnique({ where: { id: paymentId }, include: { order: { select: { status: true } } } });
+  if (!payment) throw notFound("Төлбөр олдсонгүй");
+  if (payment.status !== "PAID") throw conflict("Зөвхөн төлөгдсөн төлбөрийг буцаасан гэж тэмдэглэнэ");
+  const { order, ...rest } = payment;
+  const refund = payloadOf(rest).refund;
+  if (order.status !== "CANCELED" && refund?.ok !== false) {
+    throw conflict("Энэ төлбөрийг буцаах шаардлагагүй: захиалга цуцлагдаагүй байна");
+  }
+  const now = new Date();
+  const { count } = await prisma.payment.updateMany({
+    where: { id: paymentId, status: "PAID" },
+    data: {
+      status: "REFUNDED",
+      refundedAt: now,
+      payload: json({
+        ...payloadOf(rest),
+        refund: {
+          ...refund,
+          reason: refund?.reason ?? "order canceled",
+          at: refund?.at ?? now.toISOString(),
+          ok: true,
+          manual: true,
+          markedBy: adminId,
+          markedAt: now.toISOString(),
+          ...(note ? { note } : {}),
+        },
+      }),
+    },
+  });
+  if (count === 0) throw conflict("Төлбөрийн төлөв өөрчлөгдсөн байна. Хуудсаа шинэчилнэ үү.");
+  logInfo("payment", "Refund made by hand and marked done", { paymentId, adminId });
+  return prisma.payment.findUniqueOrThrow({ where: { id: paymentId } });
 };
 
 /**

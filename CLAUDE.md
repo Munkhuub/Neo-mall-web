@@ -41,7 +41,7 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
 | `controllers/catalog` | Category (tree via parentId, cycle check), Brand, Banner CRUD |
 | `controllers/product` | list (filters, facets, `ids`, admin `includeInactive`/`lowStock`), detail by slug **or** UUID + `similar`, CRUD |
 | `controllers/order` | create, admin list, `/me`, detail (never the payment payload; admins get each payment's `error` and failed/manual `refund` via `paymentIssues`), PATCH status (admin) or cancel (owner), bulk-status |
-| `controllers/payment` | methods, create, callback (a provider's `callbackReply`, e.g. QPay's `SUCCESS`, is sent even on errors), check (page polling; `?manual=1` = the customer's "Төлбөр шалгах" button), storepay limit, report |
+| `controllers/payment` | methods, create, callback (a provider's `callbackReply`, e.g. QPay's `SUCCESS`, is sent even on errors), check (page polling; `?manual=1` = the customer's "Төлбөр шалгах" button), storepay limit, report, `POST /payment/refunded/:paymentId` (admin marks a hand-made refund done → REFUNDED; route sits before `/:provider/:orderId`) |
 | `controllers/misc` | wishlist, dashboard summary, cron cancel-expired (Bearer CRON_SECRET), Cloudinary upload signature |
 | `services/order.service` | createOrder, cancelPendingOrder, cancelOrder, updateOrderStatus, cancelExpiredOrders |
 | `services/payment.service` | createPayment, processPaidPayment, refundPayment, checkOrderPayments (`final` cron / `poll` page / `manual` button), handleCallback, availableMethods |

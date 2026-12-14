@@ -5,6 +5,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { btnOutline, btnPrimary, PageTitle } from "@/components/admin/AdminShell";
+import { MarkRefundedButton } from "@/components/admin/MarkRefundedButton";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { StatusTimeline } from "@/components/order/StatusTimeline";
 import { api, errorMessage } from "@/lib/api";
@@ -82,6 +83,14 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
                         {p.refund && (
                           <p className="text-xs text-amber-800">
                             {p.refund.manual ? (p.refund.error ?? "Гараар буцаана уу.") : `Буцаалт амжилтгүй${p.refund.error ? `: ${p.refund.error}` : ""}`}
+                          </p>
+                        )}
+                        {p.status === "PAID" && (p.refund || order.status === "CANCELED") && (
+                          <div className="mt-1"><MarkRefundedButton paymentId={p.id} amount={p.amount} onDone={load} /></div>
+                        )}
+                        {p.refundedByHand && (
+                          <p className="text-xs text-gray-500">
+                            Гараар буцаасан ({formatDate(p.refundedByHand.at)}){p.refundedByHand.note ? `: ${p.refundedByHand.note}` : ""}
                           </p>
                         )}
                       </td>

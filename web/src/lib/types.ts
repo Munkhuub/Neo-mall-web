@@ -81,6 +81,8 @@ export type PaymentSummary = {
   error?: string | null;
   /** Admins only (order detail): a refund that failed, or one to make by hand (`error` says how). */
   refund?: { manual: boolean; error: string | null } | null;
+  /** Admins only (order detail): paid back by hand and marked done. */
+  refundedByHand?: { at: string; note: string | null } | null;
 };
 
 export type PublicPayment = PaymentSummary & {

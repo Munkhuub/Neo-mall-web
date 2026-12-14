@@ -66,6 +66,7 @@ const paymentRouter = Router()
   .get("/check/:orderId", authenticate, payment.checkPayment)
   .get("/:provider/callback", payment.paymentCallback)
   .post("/:provider/callback", payment.paymentCallback)
+  .post("/refunded/:paymentId", requireAdmin, payment.markRefunded)
   .post("/:provider/:orderId", authenticate, payment.createPayment);
 
 const wishlistRouter = Router()

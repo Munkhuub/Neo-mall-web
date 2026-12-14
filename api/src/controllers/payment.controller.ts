@@ -14,6 +14,7 @@ import {
   createPayment as createPaymentService,
   getOrderPaymentState,
   handleCallback,
+  markManuallyRefunded,
 } from "../services/payment.service";
 
 export const getMethods = async (req: Request, res: Response) => {
@@ -71,6 +72,14 @@ export const storepayLimit = async (req: Request, res: Response) => {
   }
 };
 
+/** Admin: the money was paid back by hand (bank transfer, merchant portal); close the payment as refunded. */
+export const markRefunded = async (req: Request, res: Response) => {
+  const paymentId = z.uuid().parse(req.params.paymentId);
+  const { note } = parse(z.object({ note: z.string().trim().max(300, "Тэмдэглэл хэт урт байна").optional() }), req.body ?? {});
+  const payment = await markManuallyRefunded(paymentId, currentUser(req).id, note || undefined);
+  res.json({ id: payment.id, status: payment.status, refundedAt: payment.refundedAt });
+};
+
 /** Per-method sales, fees and reconciliation for the admin payment report. */
 export const paymentReport = async (req: Request, res: Response) => {
   const from = req.query.from ? new Date(String(req.query.from)) : new Date(Date.now() - 30 * 86400_000);
@@ -98,7 +107,7 @@ export const paymentReport = async (req: Request, res: Response) => {
         status: "PAID",
         OR: [{ order: { status: "CANCELED" } }, { payload: { path: ["refund", "ok"], equals: false } }],
       },
-      include: { order: { select: { orderNumber: true } } },
+      include: { order: { select: { orderNumber: true, phoneNumber: true } } },
       orderBy: { paidAt: "desc" },
     }),
     prisma.payment.findMany({
