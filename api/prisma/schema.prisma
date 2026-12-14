@@ -198,3 +198,13 @@ model Payment {
   @@index([orderId])
   @@index([status, paidAt])
 }
+
+/// Payment-provider access tokens, shared by every API instance so a provider issues one token per
+/// validity period (QPay asks merchants not to request a new token on each call).
+model ProviderToken {
+  /// Provider, client id and base URL, e.g. "qpay:<client id>@https://merchant.qpay.mn/v2".
+  key       String   @id
+  token     String
+  expiresAt DateTime
+  updatedAt DateTime @updatedAt
+}

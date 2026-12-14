@@ -4,6 +4,7 @@ import { env } from "../config/env";
 import { badRequest, parse } from "../lib/http";
 import { logError } from "../lib/logger";
 import { PaymentMethod, prisma } from "../lib/prisma";
+import { providerByKey } from "../payments";
 import { storepay } from "../payments/storepay";
 import { storepayPossibleAmount } from "../payments/storepay";
 import { currentUser, isAdmin } from "../middlewares/auth";
@@ -32,24 +33,31 @@ export const createPayment = async (req: Request, res: Response) => {
 };
 
 export const paymentCallback = async (req: Request, res: Response) => {
+  // QPay forbids any reply but HTTP 200 "SUCCESS". A callback lost to an error here is caught by the
+  // customer's check button or the cron's final check before the order expires.
+  const reply = providerByKey(String(req.params.provider))?.callbackReply;
   try {
     const result = await handleCallback(
       String(req.params.provider),
       req.query as Record<string, unknown>,
       req.body,
     );
-    res.json(result);
+    if (reply) res.status(200).type("text/plain").send(reply);
+    else res.json(result);
   } catch (error) {
-    // Let the provider retry: answer 500 only for unexpected failures.
     logError("payment", "Callback processing failed", error, { provider: req.params.provider });
-    res.status(500).json({ ok: false });
+    // Providers without a required reply get a 500 so they retry.
+    if (reply) res.status(200).type("text/plain").send(reply);
+    else res.status(500).json({ ok: false });
   }
 };
 
+/** Polled by the order page; `?manual=1` is the customer's "Төлбөр шалгах" button. */
 export const checkPayment = async (req: Request, res: Response) => {
   const orderId = z.uuid().parse(req.params.orderId);
   const user = currentUser(req);
-  res.json(await getOrderPaymentState(orderId, { id: user.id, isAdmin: isAdmin(req) }));
+  const mode = req.query.manual === "1" ? "manual" : "poll";
+  res.json(await getOrderPaymentState(orderId, { id: user.id, isAdmin: isAdmin(req) }, mode));
 };
 
 export const storepayLimit = async (req: Request, res: Response) => {

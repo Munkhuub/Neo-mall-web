@@ -15,7 +15,7 @@ import {
 } from "./types";
 
 const cfg = env.pocket;
-const tokens = new TokenCache();
+const tokens = new TokenCache(`pocket:${cfg.clientId}@${cfg.environment}`);
 
 const hosts =
   cfg.environment === "production"
@@ -55,6 +55,7 @@ export const pocket: PaymentProvider = {
   installments: cfg.installments,
   waitMinutes: cfg.waitMinutes,
   feeRate: cfg.feeRate,
+  pollStatus: true,
 
   async createPayment(input) {
     const data = await fetchJson<InvoiceResponse>("pocket", `${hosts.api}/v2/invoicing/generate-invoice`, {

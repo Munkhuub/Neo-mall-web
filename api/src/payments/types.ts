@@ -1,9 +1,10 @@
-import type { PaymentMethod } from "../lib/prisma";
+import { logError } from "../lib/logger";
+import { prisma, type PaymentMethod } from "../lib/prisma";
 
 export type CreatePaymentInput = {
   paymentId: string;
   orderNumber: string;
-  /** Unique reference for this attempt (some providers reject a reused order number). */
+  /** Unique reference for this attempt, letters and digits only (QPay rejects reused numbers and asks for no special characters). */
   reference: string;
   amount: number;
   description: string;
@@ -53,6 +54,14 @@ export interface PaymentProvider {
   /** How long an unpaid order stays reserved once this method is chosen. */
   waitMinutes: number;
   feeRate: number;
+  /**
+   * Whether the order page's polling may ask the provider for the status. QPay forbids checking
+   * constantly and reports payments through its callback, so it is checked only on the callback,
+   * the customer's "Төлбөр шалгах" button and the final check before an order expires.
+   */
+  pollStatus: boolean;
+  /** Exact plain-text body the provider requires in reply to its callback (QPay: HTTP 200 "SUCCESS"). */
+  callbackReply?: string;
   createPayment(input: CreatePaymentInput): Promise<CreatePaymentResult>;
   /** Always the source of truth: callbacks only trigger this check. */
   checkPayment(payment: StoredPayment): Promise<CheckPaymentResult>;
@@ -67,6 +76,8 @@ export class ProviderError extends Error {
     public provider: string,
     message: string,
     public detail?: unknown,
+    /** HTTP status of the provider's response, when there was one. */
+    public status?: number,
   ) {
     super(`${provider}: ${message}`);
   }
@@ -88,23 +99,60 @@ export const fetchJson = async <T>(provider: string, url: string, init: RequestI
   } catch {
     data = text;
   }
-  if (!res.ok) throw new ProviderError(provider, `HTTP ${res.status} on ${new URL(url).pathname}`, data);
+  if (!res.ok) throw new ProviderError(provider, `HTTP ${res.status} on ${new URL(url).pathname}`, data, res.status);
   return data as T;
 };
 
-/** Small in-memory token cache (per function instance). */
+/** A token counts as usable until a minute before it expires. */
+const isFresh = (expiresAt: number) => Date.now() < expiresAt - 60_000;
+
+/**
+ * Access-token cache shared by every API instance through the ProviderToken table, so a provider
+ * gets one token request per validity period instead of one per cold start (QPay asks for this).
+ * A warm instance answers from memory, and concurrent misses on one instance share a single request.
+ */
 export class TokenCache {
   private token?: string;
   private expiresAt = 0;
-  async get(fetchToken: () => Promise<{ token: string; expiresAt: number }>) {
-    if (this.token && Date.now() < this.expiresAt - 60_000) return this.token;
+  private pending?: Promise<string>;
+
+  /** `key` names the provider account, e.g. "qpay:<client id>@<base url>". */
+  constructor(private readonly key: string) {}
+
+  get(fetchToken: () => Promise<{ token: string; expiresAt: number }>): Promise<string> {
+    if (this.token && isFresh(this.expiresAt)) return Promise.resolve(this.token);
+    this.pending ??= this.load(fetchToken).finally(() => {
+      this.pending = undefined;
+    });
+    return this.pending;
+  }
+
+  /** Forgets a token the provider rejected, unless another instance has already replaced it. */
+  async clear(rejected: string) {
+    if (this.token === rejected) {
+      this.token = undefined;
+      this.expiresAt = 0;
+    }
+    await prisma.providerToken.deleteMany({ where: { key: this.key, token: rejected } }).catch(() => {});
+  }
+
+  private async load(fetchToken: () => Promise<{ token: string; expiresAt: number }>) {
+    // A database hiccup must not block payments: fall back to asking the provider.
+    const stored = await prisma.providerToken.findUnique({ where: { key: this.key } }).catch(() => null);
+    if (stored && isFresh(stored.expiresAt.getTime())) return this.remember(stored.token, stored.expiresAt.getTime());
+
     const { token, expiresAt } = await fetchToken();
+    const data = { token, expiresAt: new Date(expiresAt) };
+    await prisma.providerToken
+      .upsert({ where: { key: this.key }, create: { key: this.key, ...data }, update: data })
+      .catch((error) => logError("payment", "Could not store provider token", error, { key: this.key }));
+    return this.remember(token, expiresAt);
+  }
+
+  private remember(token: string, expiresAt: number) {
     this.token = token;
     this.expiresAt = expiresAt;
     return token;
-  }
-  clear() {
-    this.token = undefined;
   }
 }
 

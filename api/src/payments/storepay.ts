@@ -15,7 +15,7 @@ import {
 } from "./types";
 
 const cfg = env.storepay;
-const tokens = new TokenCache();
+const tokens = new TokenCache(`storepay:${cfg.appUsername}@${cfg.authUrl}`);
 
 type StorepayResponse<T> = { value: T; status: string; msgList?: { code: string; text: string }[] };
 
@@ -65,6 +65,7 @@ export const storepay: PaymentProvider = {
   installments: cfg.installments,
   waitMinutes: cfg.waitMinutes,
   feeRate: cfg.feeRate,
+  pollStatus: true,
 
   async createPayment(input) {
     if (!input.phoneNumber) throw new ProviderError("storepay", "Phone number is required");

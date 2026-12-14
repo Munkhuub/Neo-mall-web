@@ -19,6 +19,8 @@ type Payload = {
   create?: unknown;
   lastCheck?: unknown;
   providerPaymentId?: string;
+  /** When the customer's check button last asked the provider (ISO time). */
+  checkedAt?: string;
   refund?: { ok: boolean; manual?: boolean; reason: string; error?: string; at: string };
 };
 
@@ -84,7 +86,7 @@ export const createPayment = async (
     const result = await provider.createPayment({
       paymentId: payment.id,
       orderNumber: order.orderNumber,
-      reference: attempts ? `${order.orderNumber}-${attempts + 1}` : order.orderNumber,
+      reference: attempts ? `${order.orderNumber}R${attempts + 1}` : order.orderNumber,
       amount: order.totalPrice,
       description: `Neo Mall захиалга ${order.orderNumber}`,
       phoneNumber: options.phoneNumber ?? order.phoneNumber,
@@ -210,13 +212,33 @@ export const refundPayment = async (paymentId: string, reason: string) => {
   }
 };
 
-/** Asks each provider about the order's open payments and applies the result. */
-export const checkOrderPayments = async (orderId: string) => {
+/**
+ * Who is asking for a payment status:
+ * - "final": the cron, once, before it cancels an expired order. Every provider is asked.
+ * - "poll": the order page, every few seconds. Only providers with `pollStatus` are asked; QPay
+ *   forbids constant checking, so its payments change through the callback instead.
+ * - "manual": the customer's "Төлбөр шалгах" button. Every provider, but a callback-driven one
+ *   at most once per MANUAL_CHECK_INTERVAL_MS for each payment.
+ */
+export type CheckMode = "final" | "poll" | "manual";
+const MANUAL_CHECK_INTERVAL_MS = 30_000;
+
+/** Asks the providers about the order's open payments and applies the result. */
+export const checkOrderPayments = async (orderId: string, mode: CheckMode = "final") => {
   const pending = await prisma.payment.findMany({
     where: { orderId, status: "PENDING", providerRef: { not: null } },
   });
   for (const payment of pending) {
     const provider = providerByMethod(payment.method);
+    if (!provider.pollStatus && mode === "poll") continue;
+    if (!provider.pollStatus && mode === "manual") {
+      const last = payloadOf(payment).checkedAt;
+      if (last && Date.now() - Date.parse(last) < MANUAL_CHECK_INTERVAL_MS) continue;
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { payload: json({ ...payloadOf(payment), checkedAt: new Date().toISOString() }) },
+      });
+    }
     try {
       const result = await provider.checkPayment(payment);
       if (result.status === "PAID") await processPaidPayment(payment.id, result);
@@ -232,11 +254,15 @@ export const checkOrderPayments = async (orderId: string) => {
   }
 };
 
-export const getOrderPaymentState = async (orderId: string, user: { id: string; isAdmin: boolean }) => {
+export const getOrderPaymentState = async (
+  orderId: string,
+  user: { id: string; isAdmin: boolean },
+  mode: Exclude<CheckMode, "final"> = "poll",
+) => {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) throw notFound("Захиалга олдсонгүй");
   if (!user.isAdmin && order.userId !== user.id) throw forbidden();
-  if (order.status === "PENDING_PAYMENT" || order.status === "CANCELED") await checkOrderPayments(orderId);
+  if (order.status === "PENDING_PAYMENT" || order.status === "CANCELED") await checkOrderPayments(orderId, mode);
   const fresh = await prisma.order.findUniqueOrThrow({
     where: { id: orderId },
     include: { payments: { orderBy: { createdAt: "desc" } } },

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { Loader2, Smartphone } from "lucide-react";
+import { Loader2, RefreshCw, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, paymentMethodLabel } from "@/lib/format";
@@ -26,11 +26,16 @@ function Countdown({ until }: { until: string }) {
   );
 }
 
-/** Shows the open invoice / loan request and polls until the order is paid. */
+/**
+ * Shows the open invoice / loan request and polls until the order is paid. Polling reads the
+ * order's state; for QPay the API does not ask QPay on each poll (QPay forbids it) but waits for
+ * its callback, so "Төлбөр шалгах" lets the customer ask once.
+ */
 export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatusChange: (status: OrderStatus) => void }) {
   const [state, setState] = useState<PaymentState | null>(null);
   const [methods, setMethods] = useState<PaymentOption[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -63,6 +68,21 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
       toast.error(errorMessage(e));
     } finally {
       setBusy(null);
+    }
+  };
+
+  const checkNow = async () => {
+    setChecking(true);
+    try {
+      const { data } = await api.get<PaymentState>(`/payment/check/${order.id}`, { params: { manual: 1 } });
+      setState(data);
+      if (data.status !== "PENDING_PAYMENT") onStatusChange(data.status);
+      else toast.info("Төлбөр хараахан орж ирээгүй байна. Төлсний дараа хэдэн секунд хүлээгээд дахин шалгана уу.");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      // A short pause between checks; the API also allows one QPay check per 30 seconds.
+      setTimeout(() => setChecking(false), 5000);
     }
   };
 
@@ -111,6 +131,14 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
               <p className="flex items-center gap-2 text-gray-500">
                 <Loader2 className="size-4 animate-spin" /> Төлбөр хүлээж байна…
               </p>
+              <button
+                type="button"
+                onClick={checkNow}
+                disabled={checking}
+                className="inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2 font-medium hover:border-primary disabled:opacity-50"
+              >
+                {checking ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Төлбөр шалгах
+              </button>
             </div>
           </div>
           {!!open.urls?.length && (

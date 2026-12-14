@@ -41,12 +41,12 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
 | `controllers/catalog` | Category (tree via parentId, cycle check), Brand, Banner CRUD |
 | `controllers/product` | list (filters, facets, `ids`, admin `includeInactive`/`lowStock`), detail by slug **or** UUID + `similar`, CRUD |
 | `controllers/order` | create, admin list, `/me`, detail, PATCH status (admin) or cancel (owner), bulk-status |
-| `controllers/payment` | methods, create, callback, check (polling), storepay limit, report |
+| `controllers/payment` | methods, create, callback (a provider's `callbackReply`, e.g. QPay's `SUCCESS`, is sent even on errors), check (page polling; `?manual=1` = the customer's "Төлбөр шалгах" button), storepay limit, report |
 | `controllers/misc` | wishlist, dashboard summary, cron cancel-expired (Bearer CRON_SECRET), Cloudinary upload signature |
 | `services/order.service` | createOrder, cancelPendingOrder, cancelOrder, updateOrderStatus, cancelExpiredOrders |
-| `services/payment.service` | createPayment, processPaidPayment, refundPayment, checkOrderPayments, handleCallback, availableMethods |
+| `services/payment.service` | createPayment, processPaidPayment, refundPayment, checkOrderPayments (`final` cron / `poll` page / `manual` button), handleCallback, availableMethods |
 | `services/stock.ts` | reserveStock / releaseStock (conditional updates), InsufficientStockError |
-| `payments/` | `types.ts` (PaymentProvider interface, fetchJson, TokenCache), `qpay.ts`, `storepay.ts`, `pocket.ts`, `index.ts` (registry) |
+| `payments/` | `types.ts` (PaymentProvider interface, fetchJson, `ProviderError.status`, TokenCache: tokens live in the `ProviderToken` table so all instances share one, falls back to memory if the DB fails), `qpay.ts` (production API unless `QPAY_BASE_URL`; retries once on 401 with a new token), `storepay.ts`, `pocket.ts`, `index.ts` (registry) |
 | `lib/` | `prisma.ts` (client + re-exports generated types), `http.ts` (HttpError helpers, `parse(zodSchema, data)`, `pageParams`, `paged`), `tokens.ts` (JWTs), `mailer.ts` (logs instead of sending when SMTP_HOST unset), `slug.ts` (Cyrillic→Latin), `logger.ts` (JSON logs by area), `format.ts` (MNT, Ulaanbaatar day/month start) |
 | `middlewares/` | `auth.ts` (`authenticate`, `optionalAuth`, `requireAdmin` array, `isAdmin(req)`, `currentUser(req)`), `error.ts` (HttpError/Zod→400/Prisma P2002→409, P2025→404, P2003→409) |
 
@@ -57,6 +57,13 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
 - **Payments:** a callback only identifies the payment (`?paymentId=` in the callback URL); the provider's `checkPayment` is the source of truth. `processPaidPayment` is idempotent: it moves the payment row to PAID once. A late payment reopens a canceled order if stock allows; otherwise, or on a double payment, it refunds or flags for manual refund (`payload.refund.ok=false`, shown in the report's `needsRefund`).
 - `Order.expiresAt`: base `ORDER_PAYMENT_TIMEOUT_MINUTES`, extended by a provider's `waitMinutes` when that method is chosen. The cron re-checks providers before canceling.
 - `Order.deliveryAddress` is text composed by `formatAddress` (city, district, khoroo, building, entrance, floor, apartment, door code, recipient, note). Each provider exposes `installments` (env `STOREPAY_INSTALLMENTS`=4, `POCKET_INSTALLMENTS`=6: unconfirmed defaults) via `GET /payment/methods`.
+- **QPay rules** (QPay's spec "2026.3.17 V2 API with Ebarimt 3.0" xlsx and merchant email; production credentials verified: token, invoice, check, cancel):
+    - One token per validity period (`expires_in` is a Unix timestamp, ~24 h); a new token may invalidate the old one, so instances share it via `ProviderToken`.
+    - No constant checking ("Cron Job ашиглан гүйлгээ байнга шалгахыг хориглоно"): QPay has `pollStatus: false`, so the order page's poll never calls it. QPay is asked on its callback, on the customer's button (at most once per 30 s per payment, `payload.checkedAt`) and in the cron's final check before an order expires.
+    - The callback is a GET with `&qpay_payment_id=` appended; reply exactly HTTP 200 `SUCCESS`, nothing else.
+    - `sender_invoice_no` is unique, letters and digits only (retries are `NM…R2`).
+    - API refunds work for CARD payments only; P2P (bank app) payments go to the manual-refund list.
+    - E-barimt is not built: it needs QPay to activate it, a separate VAT invoice code, `district_code`, and a GS1 classification code per product.
 - **StorePay/Pocket adapters are unverified** (no public docs; based on Go SDKs). StorePay `loan/check` value true = paid; Pocket states come from env. Both `refund()` throw `ManualRefundRequired`.
 
 ### Backend conventions
@@ -65,7 +72,7 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
 - Prisma 7: generator `prisma-client`, `moduleFormat = "cjs"`, adapter `@prisma/adapter-pg`. Import models, enums and `Prisma` from `../lib/prisma`, not from `@prisma/client`.
 
 ## Data model (prisma/schema.prisma)
-User(role USER|ADMIN, isVerified) · WishlistItem(userId+productId PK) · Category(slug, parentId self-tree, image) · Brand(slug, logo) · Product(slug, model, price, salePrice, finalPrice, stock, images[], specs Json `[{label,value}]`, warrantyMonths, isActive) · Banner(title, image, link, sortOrder, isActive) · Order(orderNumber `NMyymmdd######`, totalPrice incl. deliveryFee, deliveryType, deliveryAddress text, phoneNumber, status, expiresAt, paidAt, canceledAt) · OrderItem(productId nullable SetNull, name/image/price snapshot) · Payment(method, providerRef unique per method, amount, fee, status PENDING|PAID|FAILED|EXPIRED|REFUNDED, payload Json {public, create, lastCheck, providerPaymentId, refund}).
+User(role USER|ADMIN, isVerified) · WishlistItem(userId+productId PK) · Category(slug, parentId self-tree, image) · Brand(slug, logo) · Product(slug, model, price, salePrice, finalPrice, stock, images[], specs Json `[{label,value}]`, warrantyMonths, isActive) · Banner(title, image, link, sortOrder, isActive) · Order(orderNumber `NMyymmdd######`, totalPrice incl. deliveryFee, deliveryType, deliveryAddress text, phoneNumber, status, expiresAt, paidAt, canceledAt) · OrderItem(productId nullable SetNull, name/image/price snapshot) · Payment(method, providerRef unique per method, amount, fee, status PENDING|PAID|FAILED|EXPIRED|REFUNDED, payload Json {public, create, lastCheck, providerPaymentId, refund}) · ProviderToken(key `<provider>:<client id>@<base url>`, token, expiresAt).
 
 To change the schema, edit `schema.prisma`, then run `npm run db:migrate -- --name <change>`, and commit the migration.
 

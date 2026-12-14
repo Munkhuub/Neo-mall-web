@@ -30,7 +30,7 @@ npm install
 npm run dev                   # http://localhost:3000, admin at /admin
 ```
 
-Without SMTP settings the API prints emails, including verification and reset links, to the console. Payment methods appear at checkout only once their credentials are set. For QPay, use the sandbox credentials from QPay.
+Without SMTP settings the API prints emails, including verification and reset links, to the console. Payment methods appear at checkout only once their credentials are set. QPay uses its production API (`https://merchant.qpay.mn/v2`) unless `QPAY_BASE_URL` points at the sandbox; its access token is stored in the `ProviderToken` table and shared by every instance until it expires, as QPay requires.
 
 ## Deployment (Vercel)
 

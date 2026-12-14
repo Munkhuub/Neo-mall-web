@@ -60,7 +60,8 @@ export const env = {
   LOW_STOCK_THRESHOLD: num("LOW_STOCK_THRESHOLD", 5),
 
   qpay: {
-    baseUrl: str("QPAY_BASE_URL", "https://merchant-sandbox.qpay.mn/v2"),
+    /** Production by default; set https://merchant-sandbox.qpay.mn/v2 to use QPay's sandbox. */
+    baseUrl: str("QPAY_BASE_URL", "https://merchant.qpay.mn/v2"),
     clientId: opt("QPAY_CLIENT_ID"),
     clientSecret: opt("QPAY_CLIENT_SECRET"),
     invoiceCode: opt("QPAY_INVOICE_CODE"),
