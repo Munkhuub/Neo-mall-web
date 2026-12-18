@@ -15,6 +15,17 @@ app.use((req, _res, next) => {
   if (req.url === "/api" || req.url.startsWith("/api/") || req.url.startsWith("/api?")) req.url = req.url.slice(4) || "/";
   next();
 });
+// The API only returns JSON (and redirects): nothing in it should be framed, sniffed as HTML or run as script.
+app.use((req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-site");
+  // Personal data (sessions, orders, accounts) must never be stored by a browser or proxy cache.
+  if (req.headers.authorization || req.url.startsWith("/auth")) res.setHeader("Cache-Control", "no-store");
+  next();
+});
 app.use(cors({ origin: env.CLIENT_URLS, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: false }));

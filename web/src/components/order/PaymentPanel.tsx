@@ -43,7 +43,7 @@ function PaymentQr({ payment }: { payment: PublicPayment }) {
 /** Bank apps from QPay's invoice: on a phone the customer taps their bank instead of scanning. */
 function BankApps({ payment }: { payment: PublicPayment }) {
   if (!payment.urls?.length) {
-    return payment.shortUrl ? (
+    return payment.shortUrl && safeAppLink(payment.shortUrl) ? (
       <a href={payment.shortUrl} className="block rounded-lg bg-primary px-4 py-3 text-center font-medium text-primary-foreground">
         Банкны аппаар төлөх
       </a>
@@ -51,7 +51,7 @@ function BankApps({ payment }: { payment: PublicPayment }) {
   }
   return (
     <div className="grid grid-cols-3 gap-2 min-[420px]:grid-cols-4">
-      {payment.urls.map((u) => (
+      {payment.urls.filter((u) => safeAppLink(u.link)).map((u) => (
         <a
           key={u.name + u.link}
           href={u.link}
@@ -65,6 +65,10 @@ function BankApps({ payment }: { payment: PublicPayment }) {
     </div>
   );
 }
+
+/** Bank links come from the payment provider: allow https and app schemes (khanbank://…), never script URLs. */
+const safeAppLink = (link: string) =>
+  /^[a-z][a-z0-9+.-]*:/i.test(link) && !/^\s*(javascript|data|vbscript|file):/i.test(link);
 
 const methodHint = (m: PaymentOption, total: number) =>
   m.installments > 1

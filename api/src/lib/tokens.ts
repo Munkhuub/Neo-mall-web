@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 import { UserRole } from "./prisma";
@@ -7,32 +8,43 @@ export type AccessPayload = { sub: string; role: UserRole };
 export const ACCESS_TTL = "15m";
 export const REFRESH_TTL_DAYS = 30;
 
+// Only HS256 is ever issued; verifying with a fixed list rejects "none" and algorithm-confusion tokens.
+const verifyOptions: jwt.VerifyOptions = { algorithms: ["HS256"] };
+
 export const signAccessToken = (payload: AccessPayload) =>
   jwt.sign({ role: payload.role }, env.JWT_SECRET, { subject: payload.sub, expiresIn: ACCESS_TTL });
 
 export const verifyAccessToken = (token: string): AccessPayload => {
-  const decoded = jwt.verify(token, env.JWT_SECRET) as jwt.JwtPayload;
+  const decoded = jwt.verify(token, env.JWT_SECRET, verifyOptions) as jwt.JwtPayload;
   if (decoded.purpose) throw new Error("Wrong token type");
   return { sub: decoded.sub as string, role: decoded.role as UserRole };
 };
 
-export const signRefreshToken = (userId: string) =>
-  jwt.sign({ purpose: "refresh" }, env.JWT_REFRESH_SECRET, {
+/**
+ * A short fingerprint of the password hash goes into each refresh token, so changing or resetting
+ * the password signs the account out everywhere (a stolen session cookie stops working).
+ */
+export const passwordFingerprint = (passwordHash: string) =>
+  createHash("sha256").update(passwordHash).digest("base64url").slice(0, 16);
+
+export const signRefreshToken = (userId: string, passwordHash: string) =>
+  jwt.sign({ purpose: "refresh", pv: passwordFingerprint(passwordHash) }, env.JWT_REFRESH_SECRET, {
     subject: userId,
     expiresIn: `${REFRESH_TTL_DAYS}d`,
   });
 
+/** Returns the user id and the password fingerprint the token was issued for. */
 export const verifyRefreshToken = (token: string) => {
-  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET) as jwt.JwtPayload;
+  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET, verifyOptions) as jwt.JwtPayload;
   if (decoded.purpose !== "refresh") throw new Error("Wrong token type");
-  return decoded.sub as string;
+  return { userId: decoded.sub as string, pv: typeof decoded.pv === "string" ? decoded.pv : null };
 };
 
 export const signEmailVerifyToken = (userId: string) =>
   jwt.sign({ purpose: "verify-email" }, env.JWT_SECRET, { subject: userId, expiresIn: "24h" });
 
 export const verifyEmailVerifyToken = (token: string) => {
-  const decoded = jwt.verify(token, env.JWT_SECRET) as jwt.JwtPayload;
+  const decoded = jwt.verify(token, env.JWT_SECRET, verifyOptions) as jwt.JwtPayload;
   if (decoded.purpose !== "verify-email") throw new Error("Wrong token type");
   return decoded.sub as string;
 };
@@ -51,7 +63,7 @@ export const peekTokenSubject = (token: string): string | null => {
 };
 
 export const verifyResetToken = (token: string, passwordHash: string) => {
-  const decoded = jwt.verify(token, resetSecret(passwordHash)) as jwt.JwtPayload;
+  const decoded = jwt.verify(token, resetSecret(passwordHash), verifyOptions) as jwt.JwtPayload;
   if (decoded.purpose !== "reset-password") throw new Error("Wrong token type");
   return decoded.sub as string;
 };

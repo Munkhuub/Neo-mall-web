@@ -31,6 +31,10 @@ export const errorHandler = (err: unknown, req: Request, res: Response, _next: N
       return;
     }
   }
+  if (typeof err === "object" && err !== null && (err as { type?: string }).type === "entity.too.large") {
+    res.status(413).json({ message: "Хүсэлт хэт том байна" });
+    return;
+  }
   if (err instanceof SyntaxError && "body" in err) {
     res.status(400).json({ message: "JSON буруу байна" });
     return;

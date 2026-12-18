@@ -6,6 +6,7 @@ import { badRequest, forbidden, parse, unauthorized } from "../lib/http";
 import { sendResetPasswordEmail, sendVerifyEmail } from "../lib/mailer";
 import { prisma } from "../lib/prisma";
 import {
+  passwordFingerprint,
   peekTokenSubject,
   REFRESH_TTL_DAYS,
   signAccessToken,
@@ -30,11 +31,16 @@ export const publicUser = <T extends { password?: string }>(user: T) => {
   return rest;
 };
 
-const setRefreshCookie = (res: Response, userId: string) => {
-  res.cookie(REFRESH_COOKIE, signRefreshToken(userId), {
+// A real bcrypt hash of a random value: signing in with an unknown email still runs one bcrypt
+// comparison, so response times don't reveal which emails have accounts.
+const DUMMY_HASH = "$2b$10$Slk2gjS3c0yBvWtBz5THFuwVOf/5d.qwn28GmWDdFOQxgAzrrGsPC";
+
+const setRefreshCookie = (res: Response, user: { id: string; password: string }) => {
+  res.cookie(REFRESH_COOKIE, signRefreshToken(user.id, user.password), {
     httpOnly: true,
     secure: env.isProduction,
-    sameSite: "lax",
+    // Only the site's own pages read this cookie (through /api), so no cross-site request ever needs it.
+    sameSite: "strict",
     path: "/",
     maxAge: REFRESH_TTL_DAYS * 24 * 3600 * 1000,
   });
@@ -89,11 +95,12 @@ export const verifyEmail = async (req: Request, res: Response) => {
 export const signIn = async (req: Request, res: Response) => {
   const body = parse(z.object({ email: z.email().trim().toLowerCase(), password: z.string() }), req.body);
   const user = await prisma.user.findUnique({ where: { email: body.email } });
-  if (!user || !(await bcrypt.compare(body.password, user.password))) {
+  const passwordOk = await bcrypt.compare(body.password, user?.password ?? DUMMY_HASH);
+  if (!user || !passwordOk) {
     throw unauthorized("Имэйл эсвэл нууц үг буруу байна");
   }
   if (!user.isVerified && env.REQUIRE_EMAIL_VERIFICATION) throw forbidden("Имэйл хаягаа баталгаажуулна уу");
-  setRefreshCookie(res, user.id);
+  setRefreshCookie(res, user);
   res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
 };
 
@@ -105,19 +112,20 @@ export const refresh = async (req: Request, res: Response) => {
   const guest = () => res.json({ accessToken: null, user: null });
   const token = req.cookies?.[REFRESH_COOKIE];
   if (!token) return guest();
-  let userId: string;
+  let claims: ReturnType<typeof verifyRefreshToken>;
   try {
-    userId = verifyRefreshToken(token);
+    claims = verifyRefreshToken(token);
   } catch {
     res.clearCookie(REFRESH_COOKIE, { path: "/" });
     return guest();
   }
-  const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) {
+  const user = await prisma.user.findUnique({ where: { id: claims.userId } });
+  // A token issued before the last password change (or before fingerprints existed) no longer counts.
+  if (!user || claims.pv !== passwordFingerprint(user.password)) {
     res.clearCookie(REFRESH_COOKIE, { path: "/" });
     return guest();
   }
-  setRefreshCookie(res, user.id); // sliding session
+  setRefreshCookie(res, user); // sliding session
   res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
 };
 

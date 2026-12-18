@@ -15,7 +15,8 @@ const list = (v: unknown): string[] =>
   (Array.isArray(v) ? v : typeof v === "string" ? [v] : [])
     .flatMap((s) => String(s).split(","))
     .map((s) => s.trim())
-    .filter(Boolean);
+    .filter(Boolean)
+    .slice(0, 100);
 
 const descendantIds = async (slug: string) => {
   const all = await prisma.category.findMany({ select: { id: true, slug: true, parentId: true } });

@@ -13,8 +13,19 @@ import { api, errorMessage } from "@/lib/api";
 import { email } from "@/lib/validation";
 import { useAuthStore } from "@/stores/auth";
 
-/** Only allow same-site relative redirects. */
-const safeNext = (next: string | null) => (next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+/**
+ * Only allow redirects within this site. "//evil.com" and "/\evil.com" look relative but browsers open
+ * another site, so resolve the value and compare origins instead of checking its first characters.
+ */
+const safeNext = (next: string | null) => {
+  if (!next || !next.startsWith("/")) return "/";
+  try {
+    const url = new URL(next, window.location.origin);
+    return url.origin === window.location.origin ? url.pathname + url.search + url.hash : "/";
+  } catch {
+    return "/";
+  }
+};
 
 function SignInForm() {
   const router = useRouter();
