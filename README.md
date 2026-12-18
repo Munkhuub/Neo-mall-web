@@ -3,7 +3,7 @@
 Computer, phone and electronics store: Next.js storefront and admin panel, Express API, PostgreSQL (Neon) through Prisma, payments through QPay, StorePay and Pocket Zero.
 
 ```
-web/        Next.js 15 storefront + /admin panel (Zustand, Formik/Yup, shadcn/ui, Tailwind)
+web/        Next.js 16 storefront + /admin panel (Zustand, Formik/Yup, shadcn/ui, Tailwind)
 api/        Express 5 API on Vercel Functions (Prisma 7, PostgreSQL, JWT, Nodemailer)
 ```
 

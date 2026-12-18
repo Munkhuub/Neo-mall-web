@@ -3,16 +3,15 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { GitCompareArrows, X } from "lucide-react";
+import { useMounted } from "@/lib/use-mounted";
 import { COMPARE_LIMIT, useCompareStore } from "@/stores/compare";
 
 /** Sticky tray listing the products picked for comparison. */
 export function CompareBar() {
   const { items, remove, clear } = useCompareStore();
   const pathname = usePathname();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   if (!mounted || !items.length || pathname === "/compare" || pathname.startsWith("/checkout")) return null;
 
   return (

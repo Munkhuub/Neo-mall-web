@@ -22,8 +22,8 @@ type Report = { methods: Row[]; needsRefund: Item[]; recent: Item[] };
 const day = (d: Date) => new Date(d.getTime() + 8 * 3600_000).toISOString().slice(0, 10);
 
 export default function PaymentsReportPage() {
-  const [from, setFrom] = useState(day(new Date(Date.now() - 29 * 86400_000)));
-  const [to, setTo] = useState(day(new Date()));
+  const [from, setFrom] = useState(() => day(new Date(Date.now() - 29 * 86400_000)));
+  const [to, setTo] = useState(() => day(new Date()));
   const [data, setData] = useState<Report | null>(null);
 
   const load = useCallback(() => {

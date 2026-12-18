@@ -1,17 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { GitCompareArrows } from "lucide-react";
 import { toast } from "sonner";
 import type { Product } from "@/lib/types";
+import { useMounted } from "@/lib/use-mounted";
 import { COMPARE_LIMIT, useCompareStore } from "@/stores/compare";
 
 export function CompareButton({ product, variant = "box" }: { product: Product; variant?: "box" | "icon" }) {
   const toggle = useCompareStore((s) => s.toggle);
   const inList = useCompareStore((s) => s.items.some((i) => i.id === product.id));
   // The list is persisted, so only trust it after mount.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
   const active = mounted && inList;
 
   const onClick = () => {

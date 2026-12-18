@@ -2,21 +2,21 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { api } from "@/lib/api";
+import { useMounted } from "@/lib/use-mounted";
 import { formatPrice } from "@/lib/format";
 import type { Paged, Product } from "@/lib/types";
 import { cartSubtotal, useCartStore } from "@/stores/cart";
 
 export default function CartPage() {
   const { items, setQuantity, remove, clear, sync } = useCartStore();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
 
   // Refresh price and stock: the cart in localStorage may be days old.
   useEffect(() => {
-    setMounted(true);
     const ids = useCartStore.getState().items.map((i) => i.productId);
     if (!ids.length) return;
     api

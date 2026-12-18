@@ -6,7 +6,7 @@ Read this file first. Open source files only when you are about to change them.
 ## Layout
 
 ```
-web/        Next.js 15 storefront + /admin (port 3000)
+web/        Next.js 16 storefront + /admin (port 3000)
 api/        Express 5 API, Prisma 7, PostgreSQL (port 4000)
 ```
 Renamed from `food/` and `food-api/` (this repo was a food app). On Vercel, one project deploys both as services (root `vercel.json`); `web` reaches the API through the `API_URL` binding.
@@ -25,7 +25,7 @@ npx prisma generate    # → src/generated/prisma (gitignored; postinstall runs 
 
 # web
 npm run dev | npm run build     # build needs API_URL; home/header degrade to empty if the API is down
-npx tsc --noEmit && npx next lint
+npx tsc --noEmit && npm run lint   # lint = eslint . (Next 16 dropped `next lint`; config: eslint.config.mjs, includes React's strict hook rules)
 ```
 
 There are no automated tests. To verify a change, start a throwaway Postgres (Homebrew `postgresql@15`; needs `LC_ALL=en_US.UTF-8`) in the scratchpad on a spare port, run migrate and seed, then curl the API. Payment logic can be tested by calling `processPaidPayment(paymentId, {status:"PAID", raw:{}})` from a tsx script.
@@ -101,8 +101,8 @@ To change the schema, edit `schema.prisma`, then run `npm run db:migrate -- --na
 ### Frontend conventions
 - Browser → API always goes through the `next.config.ts` rewrite `/api/:path*` → `API_URL` (keeps the refresh cookie first-party). Never call the API origin from the browser.
 - Forms use Formik + Yup with `<Field>`. UI text is Mongolian. Show prices with `formatPrice`.
-- Next 15: `params`/`searchParams` are Promises (`await` in server components, `use()` in client ones).
-- Read persisted zustand state after mount (`mounted` flag) to avoid hydration mismatch.
+- Next 16 (Turbopack is the default bundler): `params`/`searchParams` are Promises (`await` in server components, `use()` in client ones).
+- Read persisted zustand state only when `useMounted()` (`lib/use-mounted.ts`, a `useSyncExternalStore` flag) is true, to avoid hydration mismatch. Don't set a mounted flag with `setState` in an effect: the lint rule `react-hooks/set-state-in-effect` rejects it.
 - Brand colors (from the logo): green `--primary` #71BF45 with **black** `--primary-foreground` #030708 (white on this green is 2.3:1, fails WCAG). Green text/links use `text-primary-ink` (#3A7D22, 5.1:1), never `text-primary`. Logo is an SVG wordmark in `common/Logo.tsx`. The admin chart bar is still `#2563eb` (validated with the dataviz script).
 - Keep globals.css rules inside `@layer`: an unlayered `* { margin: 0 }` once overrode every `m*-` utility (no centring, no gaps). Body uses `overflow-x: clip` (not hidden) so sticky headers work.
 - An effect must not return a value: `useEffect(() => window.scrollTo(...))` returns a Promise in current Chrome and React errors. Use braces.

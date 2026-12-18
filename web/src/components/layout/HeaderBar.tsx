@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { Flame, GitCompareArrows, Heart, LayoutDashboard, LogOut, Menu, Package, Phone, Search, ShoppingCart, User } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Logo } from "@/components/common/Logo";
 import { api } from "@/lib/api";
+import { useMounted } from "@/lib/use-mounted";
 import { SITE } from "@/lib/site";
 import { useAuthStore } from "@/stores/auth";
 import { cartCount, useCartStore } from "@/stores/cart";
@@ -47,11 +48,6 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   );
 }
 
-function useMounted() {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return mounted;
-}
 
 const iconBtn = "relative flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-1 text-gray-700 hover:bg-gray-100 hover:text-primary-ink";
 const iconLabel = "hidden text-[11px] leading-none xl:block";

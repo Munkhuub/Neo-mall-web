@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { GitCompareArrows, Loader2, X } from "lucide-react";
 import { EmptyState } from "@/components/common/EmptyState";
 import { QuickAdd } from "@/components/product/QuickAdd";
+import { useMounted } from "@/lib/use-mounted";
 import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import { bestInstallment } from "@/lib/installment";
@@ -16,27 +17,25 @@ type Row = { label: string; values: string[] };
 
 export default function ComparePage() {
   const { items, remove, clear } = useCompareStore();
-  const [mounted, setMounted] = useState(false);
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const mounted = useMounted();
+  const [fetched, setFetched] = useState<Product[] | null>(null);
   const [methods, setMethods] = useState<PaymentConfig["methods"]>([]);
   const [diffOnly, setDiffOnly] = useState(false);
   const ids = items.map((i) => i.id).join(",");
+  // An empty list needs no request: show nothing instead of the last fetched products.
+  const products = useMemo(() => (ids ? fetched : []), [ids, fetched]);
 
   useEffect(() => {
-    setMounted(true);
     api.get<PaymentConfig>("/payment/methods").then(({ data }) => setMethods(data.methods)).catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (!ids) {
-      setProducts([]);
-      return;
-    }
+    if (!ids) return;
     api
       .get<Paged<Product>>("/product", { params: { ids, limit: 10 } })
       // Keep the order the shopper picked them in.
-      .then(({ data }) => setProducts(ids.split(",").map((id) => data.items.find((p) => p.id === id)).filter((p): p is Product => !!p)))
-      .catch(() => setProducts([]));
+      .then(({ data }) => setFetched(ids.split(",").map((id) => data.items.find((p) => p.id === id)).filter((p): p is Product => !!p)))
+      .catch(() => setFetched([]));
   }, [ids]);
 
   const rows = useMemo<Row[]>(() => {

@@ -98,6 +98,8 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
   }, [order.id, onStatusChange]);
 
   useEffect(() => {
+    // Polling is a subscription to the server: start with one check right away.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     poll();
     const timer = setInterval(poll, 4000);
     // Coming back from the bank app: show the result at once instead of on the next tick.

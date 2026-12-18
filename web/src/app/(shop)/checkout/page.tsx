@@ -10,6 +10,7 @@ import { Check, ChevronLeft, CreditCard, Loader2, MapPin, Store, Truck, User } f
 import { toast } from "sonner";
 import { Field } from "@/components/forms/Field";
 import { RequireAuth } from "@/components/common/RequireAuth";
+import { useMounted } from "@/lib/use-mounted";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, UB_DISTRICTS } from "@/lib/format";
 import { SITE } from "@/lib/site";
@@ -106,7 +107,7 @@ function Checkout() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
   const { items, clear } = useCartStore();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const [step, setStep] = useState(0);
   const [config, setConfig] = useState<PaymentConfig | null>(null);
   const [configFailed, setConfigFailed] = useState(false);
@@ -116,7 +117,6 @@ function Checkout() {
   const [placed, setPlaced] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     api
       .get<PaymentConfig>("/payment/methods")
       .then(({ data }) => setConfig(data))

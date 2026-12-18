@@ -11,11 +11,12 @@ const compact = (n: number) =>
 /** Daily sales for the last 30 days (Ulaanbaatar time). Single series, so no legend; the title names it. */
 export function SalesChart({ daily }: { daily: Day[] }) {
   const [hover, setHover] = useState<number | null>(null);
+  // Today in Ulaanbaatar (UTC+8), read once so re-renders draw the same 30 days.
+  const [ubToday] = useState(() => new Date(Date.now() + 8 * 3600_000));
 
   // Fill missing days with zero so the time axis is continuous.
   const byDay = new Map(daily.map((d) => [d.day, d]));
   const days: Day[] = [];
-  const ubToday = new Date(Date.now() + 8 * 3600_000);
   for (let i = 29; i >= 0; i--) {
     const d = new Date(ubToday.getTime() - i * 86400_000).toISOString().slice(0, 10);
     days.push(byDay.get(d) ?? { day: d, sales: 0, orders: 0 });
