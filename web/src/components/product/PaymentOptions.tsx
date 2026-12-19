@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, CreditCard, Landmark, QrCode } from "lucide-react";
+import qpayLogo from "@/assets/qpay.png";
 import { formatPrice } from "@/lib/format";
 import { installmentOffers } from "@/lib/installment";
 import { offersFor } from "@/lib/loan";
@@ -26,7 +27,9 @@ export function PaymentOptions({ price, slug, methods, loans }: { price: number;
           <ul className="space-y-2">
             {direct.map((m) => (
               <li key={m.key} className={row}>
-                <span className={iconBox}><QrCode className="size-5" /></span>
+                <span className={iconBox}>
+                  {m.method === "QPAY" ? <Image src={qpayLogo} alt="" width={40} height={40} /> : <QrCode className="size-5" />}
+                </span>
                 <span>
                   <b className="block font-semibold">{m.label}</b>
                   <span className="text-gray-500">QR эсвэл банкны апп</span>

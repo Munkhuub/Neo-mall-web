@@ -107,6 +107,7 @@ To change the schema, edit `schema.prisma`, then run `npm run db:migrate -- --na
 | `stores/auth.ts` | zustand: user, accessToken (in memory only), status loading/authenticated/guest |
 | `stores/cart.ts` | zustand persist `neomall-cart`: add (clamps to stock), setQuantity, remove, sync(products) |
 | `stores/compare.ts` / `wishlist.ts` / `ui.ts` | compare list (persist `neomall-compare`, max 4); wishlist ids loaded once by `AuthInit` (heart buttons read it, no per-card fetch); `cartOpen` for the drawer |
+| `assets/` | images imported by components, so their URL changes with the file (`qpay.png`, shown by PaymentOptions) |
 | `components/` | `layout/` Header (server, fetches categories) → HeaderBar (client: top bar, address ticker, BrandMenu, category row with dropdowns, icon actions), CategoryIcon (icon from category name); `cart/` CartDrawer; `compare/` CompareBar; `product/` ProductCard (+ StockState, ProductGrid, ProductRow; pass `methods` for the monthly amount; usable in client trees), Filters+SortSelect+ActiveFilters, Gallery (lightbox), ProductTabs, BuyBox, WishlistButton/CompareButton (`variant` box|icon); `order/` PaymentPanel, StatusTimeline; `admin/` AdminShell (+ shared class strings `btnPrimary`, `input`, `th`, `td`), ProductForm, ImageUploader (signed upload or URL), EntityDialog, SalesChart; `forms/` Field (Formik-bound), SubmitButton; `common/` Price, Pager, StatusBadge, RequireAuth, EmptyState, Logo; `ui/` shadcn |
 
 ### Frontend conventions
