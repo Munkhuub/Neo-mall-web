@@ -23,7 +23,7 @@ app.use((req, res, next) => {
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Cross-Origin-Resource-Policy", "same-site");
   // Personal data (sessions, orders, accounts) must never be stored by a browser or proxy cache.
-  if (req.headers.authorization || req.url.startsWith("/auth")) res.setHeader("Cache-Control", "no-store");
+  if (req.headers.authorization || req.headers["x-order-key"] || req.url.startsWith("/auth")) res.setHeader("Cache-Control", "no-store");
   next();
 });
 app.use(cors({ origin: env.CLIENT_URLS, credentials: true }));

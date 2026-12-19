@@ -9,19 +9,25 @@ import * as Yup from "yup";
 import { Check, ChevronLeft, CreditCard, Loader2, MapPin, Store, Truck, User } from "lucide-react";
 import { toast } from "sonner";
 import { Field } from "@/components/forms/Field";
-import { RequireAuth } from "@/components/common/RequireAuth";
+import { DiscountRow, LinePrice } from "@/components/cart/LinePrice";
 import { useMounted } from "@/lib/use-mounted";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, UB_DISTRICTS } from "@/lib/format";
 import { SITE } from "@/lib/site";
 import type { DeliveryType, Order, PaymentConfig, PaymentOption } from "@/lib/types";
+import { useQuote } from "@/lib/use-quote";
 import { phone } from "@/lib/validation";
 import { useAuthStore } from "@/stores/auth";
-import { cartSubtotal, useCartStore } from "@/stores/cart";
+import { useCartStore } from "@/stores/cart";
+import { useGuestOrders } from "@/stores/guest-orders";
 
 const CITY = "Улаанбаатар";
 
 type Values = {
+  /** Set when nobody is signed in: then a name is required, since there is no account to take it from. */
+  guest: boolean;
+  contactName: string;
+  contactEmail: string;
   deliveryType: DeliveryType;
   district: string;
   khoroo: string;
@@ -39,7 +45,7 @@ type Values = {
 };
 
 const STEPS = [
-  { title: "Хүргэлт", icon: Truck, fields: ["deliveryType", "district", "khoroo", "building", "entrance", "floor", "apartment", "doorCode", "note", "recipient", "recipientName", "phoneNumber"] },
+  { title: "Хүргэлт", icon: Truck, fields: ["deliveryType", "district", "khoroo", "building", "entrance", "floor", "apartment", "doorCode", "note", "recipient", "recipientName", "phoneNumber", "contactName", "contactEmail"] },
   { title: "Төлбөр", icon: CreditCard, fields: ["payment"] },
   { title: "Баталгаажуулах", icon: Check, fields: ["agree"] },
 ] as const satisfies readonly { title: string; icon: unknown; fields: readonly (keyof Values)[] }[];
@@ -48,6 +54,9 @@ const whenDelivery = (msg: string) =>
   Yup.string().when("deliveryType", { is: "DELIVERY", then: (s) => s.trim().required(msg) });
 
 const schema = Yup.object({
+  guest: Yup.boolean(),
+  contactName: Yup.string().max(100).when("guest", { is: true, then: (s) => s.trim().required("Нэрээ оруулна уу") }),
+  contactEmail: Yup.string().trim().email("Имэйл буруу байна"),
   deliveryType: Yup.mixed<DeliveryType>().oneOf(["DELIVERY", "PICKUP"]).required(),
   district: whenDelivery("Дүүрэг сонгоно уу"),
   khoroo: whenDelivery("Хороо оруулна уу"),
@@ -106,6 +115,7 @@ function Choice({ checked, onSelect, disabled, children }: { checked: boolean; o
 function Checkout() {
   const router = useRouter();
   const user = useAuthStore((s) => s.user);
+  const saveKey = useGuestOrders((s) => s.save);
   const { items, clear } = useCartStore();
   const mounted = useMounted();
   const [step, setStep] = useState(0);
@@ -115,6 +125,7 @@ function Checkout() {
   const [checkingLimit, setCheckingLimit] = useState(false);
   // Set once the order exists: the cart is emptied then, and the page must not bounce to the empty cart.
   const [placed, setPlaced] = useState(false);
+  const { quote, subtotal, discount } = useQuote(items, mounted);
 
   useEffect(() => {
     api
@@ -142,7 +153,6 @@ function Checkout() {
   if (!mounted || !items.length) return null;
 
   const methods = config?.methods ?? [];
-  const subtotal = cartSubtotal(items);
   const feeFor = (type: DeliveryType) => {
     if (!config || type === "PICKUP") return 0;
     return config.freeDeliveryThreshold > 0 && subtotal >= config.freeDeliveryThreshold ? 0 : config.deliveryFee;
@@ -171,12 +181,13 @@ function Checkout() {
   };
 
   const submit = async (values: Values) => {
-    let order: Order;
+    let order: Order & { orderKey?: string };
     try {
-      ({ data: order } = await api.post<Order>("/order", {
+      ({ data: order } = await api.post<Order & { orderKey?: string }>("/order", {
         items: items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
         deliveryType: values.deliveryType,
         phoneNumber: values.phoneNumber,
+        ...(values.guest ? { contactName: values.contactName, contactEmail: opt(values.contactEmail) } : {}),
         address:
           values.deliveryType === "DELIVERY"
             ? {
@@ -197,6 +208,7 @@ function Checkout() {
       toast.error(errorMessage(e, "Захиалга үүсгэж чадсангүй"));
       return;
     }
+    if (order.orderKey) saveKey(order.id, order.orderKey);
     setPlaced(true);
     clear();
     try {
@@ -209,6 +221,9 @@ function Checkout() {
   };
 
   const initial: Values = {
+    guest: !user,
+    contactName: "",
+    contactEmail: "",
     deliveryType: "DELIVERY",
     district: "",
     khoroo: "",
@@ -235,6 +250,8 @@ function Checkout() {
         const chosen = methods.find((m) => m.key === values.payment);
         const storepayBlocked =
           values.payment === "storepay" &&
+          // Looking up a phone number's credit needs an account; a guest's is checked by StorePay itself.
+          !!user &&
           (!storepayLimit || storepayLimit.phone !== values.phoneNumber || storepayLimit.amount < total);
         const isLast = step === STEPS.length - 1;
 
@@ -253,6 +270,12 @@ function Checkout() {
               <div className="space-y-6">
                 {step === 0 && (
                   <>
+                    {!user && (
+                      <p className="rounded-xl border bg-white p-4 text-sm text-gray-600">
+                        Бүртгэлгүйгээр захиалж болно. Бүртгэлтэй бол{" "}
+                        <Link href="/signin?next=/checkout" className="font-semibold text-primary-ink underline">нэвтэрч</Link> захиалгаа түүхэндээ хадгална уу.
+                      </p>
+                    )}
                     <section className="rounded-xl border bg-white p-5">
                       <h2 className="mb-4 font-semibold">Хүргэлтийн төрөл</h2>
                       <div className="grid gap-3 sm:grid-cols-2" role="radiogroup">
@@ -301,6 +324,8 @@ function Checkout() {
                         ))}
                       </div>
                       <div className="grid gap-4 sm:grid-cols-2">
+                        {!user && <Field name="contactName" label="Таны нэр" autoComplete="name" />}
+                        {!user && <Field name="contactEmail" label="Имэйл (заавал биш)" type="email" autoComplete="email" hint="Захиалгын баримт, холбоос авах бол" />}
                         {values.recipient === "other" && <Field name="recipientName" label="Хүлээн авагчийн нэр" autoComplete="name" />}
                         <Field
                           name="phoneNumber"
@@ -347,7 +372,7 @@ function Checkout() {
                                               ? "Банкны аппаар QR уншуулж төлнө"
                                               : `${m.label} аппаар баталгаажуулна`}
                                         </div>
-                                        {m.key === "storepay" && values.payment === "storepay" && (
+                                        {m.key === "storepay" && values.payment === "storepay" && user && (
                                           <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
                                             <button type="button" onClick={() => checkStorepay(values.phoneNumber)} disabled={checkingLimit || !!errors.phoneNumber} className="rounded-md border bg-white px-3 py-1.5 text-xs font-medium">
                                               {checkingLimit ? "Шалгаж байна…" : `${values.phoneNumber} дугаарын зээлийн эрх шалгах`}
@@ -387,7 +412,7 @@ function Checkout() {
                         {values.deliveryType === "DELIVERY" && values.note && <div className="text-gray-500">{values.note}</div>}
                       </dd>
                       <dt className="text-gray-500">Хүлээн авагч</dt>
-                      <dd>{values.recipient === "other" ? values.recipientName : user?.name ?? user?.email} · {values.phoneNumber}</dd>
+                      <dd>{values.recipient === "other" ? values.recipientName : values.guest ? values.contactName : user?.name ?? user?.email} · {values.phoneNumber}</dd>
                       <dt className="text-gray-500">Төлбөр</dt>
                       <dd>{chosen?.label ?? "—"}</dd>
                     </dl>
@@ -433,13 +458,16 @@ function Checkout() {
                       <div className="relative size-12 shrink-0 rounded border bg-white">
                         {i.image && <Image src={i.image} alt="" fill sizes="48px" className="object-contain p-1" />}
                       </div>
-                      <span className="line-clamp-2 flex-1">{i.name} × {i.quantity}</span>
-                      <span className="font-medium">{formatPrice(i.price * i.quantity)}</span>
+                      <div className="min-w-0 flex-1">
+                        <span className="line-clamp-2">{i.name} × {i.quantity}</span>
+                        <LinePrice item={i} quote={quote} />
+                      </div>
                     </li>
                   ))}
                 </ul>
                 <dl className="space-y-2 border-t pt-4 text-sm">
-                  <div className="flex justify-between"><dt>Барааны үнэ</dt><dd>{formatPrice(subtotal)}</dd></div>
+                  <div className="flex justify-between"><dt>Барааны үнэ</dt><dd>{formatPrice(subtotal + discount)}</dd></div>
+                  <DiscountRow discount={discount} />
                   <div className="flex justify-between"><dt>Хүргэлт</dt><dd>{deliveryFee ? formatPrice(deliveryFee) : "Үнэгүй"}</dd></div>
                   <div className="flex justify-between border-t pt-2 text-base font-bold"><dt>Нийт</dt><dd>{formatPrice(total)}</dd></div>
                 </dl>
@@ -453,12 +481,12 @@ function Checkout() {
 }
 
 export default function CheckoutPage() {
+  // Wait until we know whether someone is signed in: their name and phone prefill the form.
+  const status = useAuthStore((s) => s.status);
   return (
     <div>
       <h1 className="mb-4 text-2xl font-bold">Захиалга хийх</h1>
-      <RequireAuth>
-        <Checkout />
-      </RequireAuth>
+      {status === "loading" ? <Loader2 className="mx-auto mt-20 size-6 animate-spin text-gray-400" /> : <Checkout key={status} />}
     </div>
   );
 }

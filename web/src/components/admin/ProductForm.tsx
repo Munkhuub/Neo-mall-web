@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { FieldArray, Form, Formik } from "formik";
@@ -8,8 +9,10 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Field } from "@/components/forms/Field";
 import { api, errorMessage } from "@/lib/api";
-import type { Brand, Category, Product, Spec } from "@/lib/types";
+import type { Brand, Category, Product, ProductDetail, Spec } from "@/lib/types";
+import { fullName } from "@/lib/variants";
 import { btnOutline, btnPrimary } from "./AdminShell";
+import { BundleEditor, type BundleRow } from "./BundleEditor";
 import { ImageUploader } from "./ImageUploader";
 
 const COMMON_SPECS = ["Процессор", "RAM", "Хадгалах багтаамж", "Дэлгэцийн хэмжээ", "График карт", "Батерей", "Жин"];
@@ -27,6 +30,10 @@ type Values = {
   isActive: boolean;
   images: string[];
   specs: Spec[];
+  variantGroup: string;
+  color: string;
+  storage: string;
+  bundle: BundleRow[];
 };
 
 const schema = Yup.object({
@@ -44,6 +51,13 @@ const schema = Yup.object({
     }),
   stock: Yup.number().typeError("Тоо оруулна уу").integer().min(0).required("Нөөц оруулна уу"),
   warrantyMonths: Yup.number().typeError("Тоо оруулна уу").integer().min(0).max(120),
+  variantGroup: Yup.string().max(200),
+  color: Yup.string().max(50),
+  storage: Yup.string()
+    .max(50)
+    .test("option", "Бүлэгтэй бараанд багтаамж эсвэл өнгө оруулна уу", function (v) {
+      return !this.parent.variantGroup?.trim() || !!v?.trim() || !!this.parent.color?.trim();
+    }),
   specs: Yup.array(Yup.object({ label: Yup.string().trim().required("Нэр"), value: Yup.string().trim().required("Утга") })),
 });
 
@@ -60,7 +74,9 @@ const categoryOptions = (categories: Category[]) => {
   return out;
 };
 
-export function ProductForm({ product }: { product?: Product }) {
+/** `copyFrom`: a new color/capacity of an existing product, with everything else filled in. */
+export function ProductForm({ product, copyFrom }: { product?: ProductDetail; copyFrom?: ProductDetail }) {
+  const source: Product | undefined = product ?? copyFrom;
   const router = useRouter();
   const [brands, setBrands] = useState<Brand[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -71,18 +87,22 @@ export function ProductForm({ product }: { product?: Product }) {
   }, []);
 
   const initial: Values = {
-    name: product?.name ?? "",
-    model: product?.model ?? "",
-    brandId: product?.brandId ?? "",
-    categoryId: product?.categoryId ?? "",
-    price: product?.price ?? "",
-    salePrice: product?.salePrice ?? "",
-    stock: product?.stock ?? 0,
-    warrantyMonths: product?.warrantyMonths ?? 12,
-    description: product?.description ?? "",
+    name: source?.name ?? "",
+    model: source?.model ?? "",
+    brandId: source?.brandId ?? "",
+    categoryId: source?.categoryId ?? "",
+    price: source?.price ?? "",
+    salePrice: source?.salePrice ?? "",
+    stock: product?.stock ?? 0, // never copied: each variant has its own
+    warrantyMonths: source?.warrantyMonths ?? 12,
+    description: source?.description ?? "",
     isActive: product?.isActive ?? true,
-    images: product?.images ?? [],
-    specs: product?.specs ?? [],
+    variantGroup: source?.variantGroup ?? "",
+    color: product?.color ?? "",
+    storage: product?.storage ?? "",
+    bundle: ((product ?? copyFrom)?.bundle ?? []).map((b) => ({ productId: b.product.id, name: fullName(b.product), price: b.product.finalPrice, discountPercent: b.discountPercent })),
+    images: source?.images ?? [],
+    specs: source?.specs ?? [],
   };
 
   const submit = async (v: Values) => {
@@ -94,6 +114,7 @@ export function ProductForm({ product }: { product?: Product }) {
       salePrice: v.salePrice === "" ? null : Number(v.salePrice),
       stock: Number(v.stock),
       warrantyMonths: Number(v.warrantyMonths || 0),
+      bundle: v.bundle.map(({ productId, discountPercent }) => ({ productId, discountPercent })),
     };
     try {
       if (product) await api.patch(`/product/${product.id}`, body);
@@ -123,6 +144,29 @@ export function ProductForm({ product }: { product?: Product }) {
               </Field>
               <Field name="warrantyMonths" label="Баталгаат хугацаа (сар)" type="number" min={0} />
               <Field as="textarea" name="description" label="Тайлбар" className="sm:col-span-2" />
+            </section>
+
+            <section className="rounded-xl border bg-white p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-semibold">Өнгө, багтаамжийн хувилбар</h2>
+                {product?.variantGroup && (
+                  <Link href={`/admin/products/new?from=${product.id}`} className={btnOutline}>
+                    <Plus className="size-4" /> Хувилбар нэмэх
+                  </Link>
+                )}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field name="variantGroup" label="Бүлэг (загварын нэр)" placeholder="iPhone 17 Pro Max" className="sm:col-span-2" hint="Ижил бүлэгтэй бараанууд дэлгүүрт нэг бараа болж, дотроо сонгогдоно. Хоосон бол дангаараа." />
+                <Field name="storage" label="Багтаамж" placeholder="256GB" />
+                <Field name="color" label="Өнгө" placeholder="Хар" />
+              </div>
+              {product && !product.variantGroup && <p className="mt-3 text-xs text-gray-500">Бүлгийг хадгалсны дараа эндээс &quot;Хувилбар нэмэх&quot; товч гарна.</p>}
+            </section>
+
+            <section className="rounded-xl border bg-white p-5">
+              <h2 className="font-semibold">Хамт авах бараа</h2>
+              <p className="mb-3 text-xs text-gray-500">Энэ бараатай нэг захиалгад орвол хямдарна. Бүлгийн бүх хувилбарт адил хадгалагдана.</p>
+              <BundleEditor value={values.bundle} onChange={(rows) => setFieldValue("bundle", rows)} excludeId={product?.id} excludeGroup={values.variantGroup.trim() || undefined} />
             </section>
 
             <section className="rounded-xl border bg-white p-5">

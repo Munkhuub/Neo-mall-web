@@ -63,6 +63,13 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
   const { current, links } = relatedCategories(categories ?? [], params.category);
   const parent = current?.parentId ? categories?.find((c) => c.id === current.parentId) : undefined;
 
+  // A parent category: keep each kind of product together (cases, then other accessories) instead of one mixed
+  // grid. Only in the default order; a chosen sort must stay a single list.
+  const groups = new Map<string, Product[]>();
+  if (current && links.some((c) => c.parentId === current.id) && !params.sort) {
+    for (const p of data.items) groups.set(p.category.name, [...(groups.get(p.category.name) ?? []), p]);
+  }
+
   return (
     <div>
       <nav aria-label="Breadcrumb" className="mb-3 flex flex-wrap gap-1 text-sm text-gray-500">
@@ -108,7 +115,16 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
           <Suspense>
             <ActiveFilters />
           </Suspense>
-          {data.items.length ? (
+          {groups.size > 1 ? (
+            <div className="space-y-8">
+              {[...groups].map(([name, products]) => (
+                <section key={name}>
+                  <h2 className="mb-3 text-lg font-bold">{name}</h2>
+                  <ProductGrid products={products} methods={payment?.methods} />
+                </section>
+              ))}
+            </div>
+          ) : data.items.length ? (
             <ProductGrid products={data.items} methods={payment?.methods} />
           ) : (
             <EmptyState icon={PackageSearch} title="Бараа олдсонгүй" text="Шүүлтүүрээ өөрчилж эсвэл өөр үгээр хайж үзнэ үү." action={{ href: "/products", label: "Бүх бараа харах" }} />

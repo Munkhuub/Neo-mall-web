@@ -52,7 +52,7 @@ export const dashboardSummary = async (_req: Request, res: Response) => {
       _count: true,
     });
 
-  const [todaySales, monthSales, byStatus, top, lowStock, daily] = await Promise.all([
+  const [todaySales, monthSales, byStatus, top, lowStock, daily, newLoanRequests] = await Promise.all([
     sales(today),
     sales(month),
     prisma.order.groupBy({ by: ["status"], _count: true }),
@@ -76,6 +76,7 @@ export const dashboardSummary = async (_req: Request, res: Response) => {
       FROM "Order"
       WHERE "status" IN ('PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED') AND "paidAt" >= ${since30}
       GROUP BY 1 ORDER BY 1`,
+    prisma.loanRequest.count({ where: { status: "NEW" } }),
   ]);
 
   res.json({
@@ -86,6 +87,7 @@ export const dashboardSummary = async (_req: Request, res: Response) => {
     lowStock,
     lowStockThreshold: env.LOW_STOCK_THRESHOLD,
     daily,
+    newLoanRequests,
   });
 };
 

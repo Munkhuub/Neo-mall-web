@@ -38,11 +38,11 @@ export default function BannersPage() {
       <PageTitle title="Баннер">
         <button onClick={() => setEditing({ isActive: true, sortOrder: items.length })} className={btnPrimary}><Plus className="size-4" /> Нэмэх</button>
       </PageTitle>
-      <p className="mb-4 text-sm text-gray-500">Нүүр хуудсанд дарааллын дугаараар (бага нь эхэнд) гүйнэ. Зөвлөмж: 1600×500 зураг.</p>
+      <p className="mb-4 text-sm text-gray-500">Нүүр хуудсанд дарааллын дугаараар (бага нь эхэнд) гүйнэ. Зөвлөмж: 1920×720 (16:6) зураг; өөр харьцаатай зураг тайрагдахгүй, хажуу тал нь бүдгэрч харагдана.</p>
       <div className="grid gap-4 md:grid-cols-2">
         {items.map((b) => (
           <div key={b.id} className={`overflow-hidden rounded-xl border bg-white ${b.isActive ? "" : "opacity-60"}`}>
-            <div className="relative aspect-[16/5] bg-gray-100">
+            <div className="relative aspect-[16/6] bg-gray-100">
               <Image src={b.image} alt={b.title ?? ""} fill sizes="600px" className="object-cover" />
             </div>
             <div className="flex items-center gap-2 p-3 text-sm">

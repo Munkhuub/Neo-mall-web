@@ -1,17 +1,20 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight, CreditCard, Headset, ShieldCheck, Store, Truck } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { BundleBox } from "@/components/product/BundleBox";
 import { BuyBox } from "@/components/product/BuyBox";
 import { CompareButton } from "@/components/product/CompareButton";
 import { Gallery } from "@/components/product/Gallery";
+import { PaymentOptions } from "@/components/product/PaymentOptions";
 import { ProductRow, StockState } from "@/components/product/ProductCard";
 import { ProductTabs, type ProductTab } from "@/components/product/ProductTabs";
+import { VariantPicker } from "@/components/product/VariantPicker";
 import { discountPercent, formatPrice } from "@/lib/format";
-import { installmentOffers } from "@/lib/installment";
-import { apiGet, getPaymentConfig } from "@/lib/server-api";
+import { apiGet, getLoanConfig, getPaymentConfig } from "@/lib/server-api";
 import { SITE } from "@/lib/site";
 import type { ProductDetail } from "@/lib/types";
+import { fullName } from "@/lib/variants";
 
 type Params = Promise<{ slug: string }>;
 
@@ -26,10 +29,10 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     product.description?.slice(0, 160) ??
     `${product.brand.name} ${product.name}. ${product.specs.slice(0, 4).map((s) => `${s.label}: ${s.value}`).join(", ")}`;
   return {
-    title: `${product.name}${product.model ? ` (${product.model})` : ""}`,
+    title: `${fullName(product)}${product.model ? ` (${product.model})` : ""}`,
     description,
     alternates: { canonical: `/products/${product.slug}` },
-    openGraph: { title: product.name, description, images: product.images.slice(0, 1), type: "website" },
+    openGraph: { title: fullName(product), description, images: product.images.slice(0, 1), type: "website" },
   };
 }
 
@@ -50,12 +53,11 @@ function SpecTable({ specs }: { specs: ProductDetail["specs"] }) {
 
 export default async function ProductPage({ params }: { params: Params }) {
   const { slug } = await params;
-  const [product, payment] = await Promise.all([getProduct(slug), getPaymentConfig()]);
+  const [product, payment, loan] = await Promise.all([getProduct(slug), getPaymentConfig(), getLoanConfig()]);
   if (!product) notFound();
 
   const price = product.finalPrice;
   const methods = payment?.methods ?? [];
-  const offers = installmentOffers(price, methods);
   const off = discountPercent(product.price, product.salePrice);
   const deliveryFee = payment?.deliveryFee ?? 0;
   const freeFrom = payment?.freeDeliveryThreshold ?? 0;
@@ -64,7 +66,7 @@ export default async function ProductPage({ params }: { params: Params }) {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: product.name,
+    name: fullName(product),
     image: product.images,
     sku: product.model ?? product.id,
     brand: { "@type": "Brand", name: product.brand.name },
@@ -112,15 +114,15 @@ export default async function ProductPage({ params }: { params: Params }) {
         <Link href={`/products?category=${product.category.slug}`} className="hover:text-primary-ink">{product.category.name}</Link>
       </nav>
 
-      <div className="grid gap-6 rounded-2xl border bg-white p-4 sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_280px]">
-        <Gallery images={product.images} alt={product.name} />
+      <div className="grid gap-6 rounded-2xl border bg-white p-4 sm:p-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] xl:grid-cols-[minmax(0,5fr)_minmax(0,4fr)_300px]">
+        <Gallery images={product.images} alt={fullName(product)} key={product.id} />
 
         <div className="space-y-5">
           <div>
             <Link href={`/products?brand=${product.brand.slug}`} className="text-sm font-semibold uppercase tracking-wide text-primary-ink">
               {product.brand.name}
             </Link>
-            <h1 className="mt-1 text-2xl font-bold leading-tight">{product.name}</h1>
+            <h1 className="mt-1 text-2xl font-bold leading-tight">{fullName(product)}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-500">
               {product.model && <span>Загвар: <b className="font-medium text-gray-700">{product.model}</b></span>}
               <StockState stock={product.stock} className="text-sm" />
@@ -137,20 +139,9 @@ export default async function ProductPage({ params }: { params: Params }) {
             )}
             <div className={`text-3xl font-bold ${product.salePrice ? "text-red-600" : ""}`}>{formatPrice(price)}</div>
             {product.salePrice && <div className="mt-1 text-sm text-green-700">Хэмнэлт: {formatPrice(product.price - product.salePrice)}</div>}
-
-            {offers.length > 0 && (
-              <ul className="mt-3 space-y-1.5 border-t pt-3">
-                {offers.map((o) => (
-                  <li key={o.label} className="flex items-center gap-2 text-sm">
-                    <CreditCard className="size-4 text-violet-600" />
-                    <span className="font-medium">{o.label}</span>
-                    <span className="text-gray-500">{o.installments} хуваан</span>
-                    <span className="ml-auto font-semibold">сард {formatPrice(o.perPayment)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
+
+          <VariantPicker product={product} />
 
           {product.specs.length > 0 && (
             <ul className="space-y-1.5 text-sm">
@@ -163,42 +154,15 @@ export default async function ProductPage({ params }: { params: Params }) {
             </ul>
           )}
 
-          <BuyBox product={product} />
+          <BuyBox key={product.id} product={product} />
         </div>
 
-        <aside className="space-y-3 text-sm lg:col-span-2 lg:grid lg:grid-cols-3 lg:gap-3 lg:space-y-0 xl:col-span-1 xl:block xl:space-y-3">
-          <div className="rounded-xl border p-4">
-            <div className="flex items-start gap-3">
-              <Truck className="mt-0.5 size-5 shrink-0 text-primary-ink" />
-              <div>
-                <div className="font-semibold">{freeDelivery ? "Үнэгүй хүргэлт" : `Хүргэлт ${formatPrice(deliveryFee)}`}</div>
-                <div className="text-gray-500">{SITE.deliveryNote}</div>
-              </div>
-            </div>
-            <div className="mt-3 flex items-start gap-3 border-t pt-3">
-              <Store className="mt-0.5 size-5 shrink-0 text-primary-ink" />
-              <div>
-                <div className="font-semibold">Очиж авах · үнэгүй</div>
-                <div className="text-gray-500">{SITE.address}</div>
-              </div>
-            </div>
-          </div>
-          <div className="flex items-start gap-3 rounded-xl border p-4">
-            <ShieldCheck className="mt-0.5 size-5 shrink-0 text-primary-ink" />
-            <div>
-              <div className="font-semibold">{product.warrantyMonths > 0 ? `${product.warrantyMonths} сарын баталгаа` : "Баталгаа"}</div>
-              <div className="text-gray-500">Албан ёсны баталгаат бараа</div>
-            </div>
-          </div>
-          <a href={SITE.hotlineHref} className="flex items-start gap-3 rounded-xl border bg-primary/5 p-4 hover:border-primary">
-            <Headset className="mt-0.5 size-5 shrink-0 text-primary-ink" />
-            <div>
-              <div className="font-semibold">Тусламж хэрэгтэй юу?</div>
-              <div className="text-gray-500">Мэргэжилтэнтэй холбогдох: <b className="whitespace-nowrap text-gray-800">{SITE.hotline}</b></div>
-            </div>
-          </a>
+        <aside className="lg:col-span-2 xl:col-span-1">
+          <PaymentOptions price={price} slug={product.slug} methods={methods} loans={loan?.offers ?? []} />
         </aside>
       </div>
+
+      <BundleBox product={product} offers={product.bundle} />
 
       <section className="mt-6 rounded-2xl border bg-white p-4 sm:p-6">
         <ProductTabs tabs={tabs} />

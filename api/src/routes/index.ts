@@ -1,16 +1,21 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import * as auth from "../controllers/auth.controller";
 import * as catalog from "../controllers/catalog.controller";
+import * as loan from "../controllers/loan.controller";
 import * as misc from "../controllers/misc.controller";
 import * as order from "../controllers/order.controller";
 import * as payment from "../controllers/payment.controller";
 import * as product from "../controllers/product.controller";
 import * as user from "../controllers/user.controller";
 import { rateLimit } from "../lib/rate-limit";
-import { authenticate, optionalAuth, requireAdmin } from "../middlewares/auth";
+import { authenticate, authenticateOrGuest, optionalAuth, requireAdmin } from "../middlewares/auth";
 import { sweepBeforeStock } from "../services/expiry";
 
 const MIN = 60_000;
+
+/** Guests have no account to hold to a limit, and their unpaid orders reserve stock: a stricter per-IP limit. */
+const guestOrderLimit = rateLimit("guest-order", 5, 30 * MIN);
+const limitGuests: RequestHandler = (req, res, next) => (req.user ? next() : guestOrderLimit(req, res, next));
 
 const authRouter = Router()
   .get("/refresh", auth.refresh)
@@ -55,23 +60,35 @@ const productRouter = Router()
 
 // Fixed paths must come before /:orderId.
 const orderRouter = Router()
-  .post("/", rateLimit("order", 10, 10 * MIN), authenticate, sweepBeforeStock, order.createOrder)
+  .post("/", rateLimit("order", 10, 10 * MIN), authenticateOrGuest, limitGuests, sweepBeforeStock, order.createOrder)
+  .post("/quote", rateLimit("quote", 120, MIN), order.quote)
   .get("/", requireAdmin, order.listOrders)
   .get("/me", authenticate, order.listMyOrders)
   .patch("/bulk-status", requireAdmin, order.bulkStatus)
-  .get("/:orderId", authenticate, order.getOrder)
-  .patch("/:orderId", authenticate, order.patchOrder);
+  .get("/:orderId", authenticateOrGuest, order.getOrder)
+  .patch("/:orderId", authenticateOrGuest, order.patchOrder);
 
 // Callback and fixed paths must come before /:provider/:orderId.
 const paymentRouter = Router()
   .get("/methods", payment.getMethods)
   .get("/report", requireAdmin, payment.paymentReport)
   .get("/storepay/limit", authenticate, payment.storepayLimit)
-  .get("/check/:orderId", authenticate, payment.checkPayment)
+  .get("/check/:orderId", authenticateOrGuest, payment.checkPayment)
   .get("/:provider/callback", payment.paymentCallback)
   .post("/:provider/callback", payment.paymentCallback)
   .post("/refunded/:paymentId", requireAdmin, payment.markRefunded)
-  .post("/:provider/:orderId", rateLimit("payment", 20, 10 * MIN), authenticate, payment.createPayment);
+  .post("/:provider/:orderId", rateLimit("payment", 20, 10 * MIN), authenticateOrGuest, payment.createPayment);
+
+const loanRouter = Router()
+  .get("/offers", optionalAuth, loan.listOffers)
+  .post("/offers", requireAdmin, loan.createOffer)
+  .patch("/offers/:offerId", requireAdmin, loan.updateOffer)
+  .delete("/offers/:offerId", requireAdmin, loan.deleteOffer)
+  .post("/requests", rateLimit("loan", 5, 60 * MIN), loan.createRequest)
+  .get("/requests", requireAdmin, loan.listRequests)
+  .get("/requests/:requestId/register", requireAdmin, loan.revealRegister)
+  .patch("/requests/:requestId", requireAdmin, loan.updateRequest)
+  .delete("/requests/:requestId", requireAdmin, loan.deleteRequest);
 
 const wishlistRouter = Router()
   .use(authenticate)
@@ -89,6 +106,7 @@ export const routes = Router()
   .use("/order", orderRouter)
   .use("/payment", paymentRouter)
   .use("/wishlist", wishlistRouter)
+  .use("/loan", loanRouter)
   .get("/dashboard/summary", requireAdmin, misc.dashboardSummary)
   .post("/upload/signature", requireAdmin, misc.uploadSignature)
   .get("/internal/cancel-expired-orders", misc.cronCancelExpired);

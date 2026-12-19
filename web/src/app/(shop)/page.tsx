@@ -1,9 +1,9 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ChevronRight, CreditCard, Headset, ShieldCheck, Truck } from "lucide-react";
+import { ChevronRight, CreditCard, HandCoins, Headset, ShieldCheck, Truck } from "lucide-react";
 import { BannerCarousel } from "@/components/home/BannerCarousel";
 import { CategoryIcon } from "@/components/layout/CategoryIcon";
-import { buildTree, type CategoryNode } from "@/components/layout/Header";
+import { buildTree } from "@/components/layout/Header";
 import { ProductRow } from "@/components/product/ProductCard";
 import { apiGet, getPaymentConfig } from "@/lib/server-api";
 import { SITE } from "@/lib/site";
@@ -52,21 +52,21 @@ function Section({
   );
 }
 
-function CategorySidebar({ categories }: { categories: CategoryNode[] }) {
+/** The loan request, right under the cover where every visitor passes. */
+function LoanBanner() {
   return (
-    <nav aria-label="Ангилал" className="hidden rounded-xl border bg-white py-2 lg:block">
-      <ul>
-        {categories.slice(0, 10).map((c) => (
-          <li key={c.id}>
-            <Link href={`/products?category=${c.slug}`} className="flex items-center gap-3 px-4 py-2 text-sm text-gray-700 hover:bg-primary/5 hover:text-primary-ink">
-              <CategoryIcon name={c.name} className="size-4 shrink-0 text-gray-500" />
-              <span className="flex-1 truncate">{c.name}</span>
-              <ChevronRight className="size-3.5 text-gray-300" />
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <Link href="/loan" className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl bg-gray-900 p-4 text-white transition hover:bg-gray-800 sm:px-6 sm:py-5">
+      <span className="grid size-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground">
+        <HandCoins className="size-6" />
+      </span>
+      <span className="min-w-0 flex-1 basis-52">
+        <span className="block text-lg font-bold leading-6">Хүссэн бараагаа зээлээр аваарай</span>
+        <span className="text-sm text-gray-300">Утас, регистрийн дугаараа үлдээхэд бид эргэн холбогдоно.</span>
+      </span>
+      <span className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 font-semibold text-primary-foreground sm:w-auto">
+        Хүсэлт илгээх <ChevronRight className="size-4" />
+      </span>
+    </Link>
   );
 }
 
@@ -129,20 +129,18 @@ export default async function HomePage() {
 
   return (
     <>
-      <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
-        <CategorySidebar categories={tree} />
-        <div className="min-w-0">
-          <BannerCarousel banners={banners ?? []} />
-        </div>
-      </div>
+      <BannerCarousel banners={banners ?? []} />
+
+      <LoanBanner />
 
       <ServiceStrip freeFrom={payment?.freeDeliveryThreshold ?? 0} methods={methods} />
 
       {tree.length > 0 && (
-        <section className="mt-8" aria-label="Ангилал">
-          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:grid lg:grid-cols-[repeat(auto-fit,minmax(0,1fr))] lg:px-0">
+        // Phones and tablets only: on a desktop the category row in the header already lists these.
+        <section className="mt-8 lg:hidden" aria-label="Ангилал">
+          <ul className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1">
             {tree.slice(0, 8).map((c) => (
-              <li key={c.id} className="w-24 shrink-0 lg:w-auto">
+              <li key={c.id} className="w-24 shrink-0">
                 <Link href={`/products?category=${c.slug}`} className="flex h-full flex-col items-center gap-2 rounded-xl border bg-white p-3 text-center transition hover:border-primary hover:shadow-sm">
                   <span className="relative grid size-14 place-items-center overflow-hidden rounded-full bg-primary/5 text-primary-ink">
                     {c.image ? <Image src={c.image} alt="" fill sizes="56px" className="object-cover" /> : <CategoryIcon name={c.name} className="size-6" />}

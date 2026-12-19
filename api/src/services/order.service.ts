@@ -1,8 +1,10 @@
 import { randomInt } from "node:crypto";
 import { env } from "../config/env";
-import { badRequest, conflict, forbidden, notFound } from "../lib/http";
+import { badRequest, conflict, notFound } from "../lib/http";
 import { logError, logInfo } from "../lib/logger";
 import { DeliveryType, OrderStatus, Prisma, prisma } from "../lib/prisma";
+import { assertOrderAccess, type OrderActor } from "./order-access";
+import { priceCart } from "./pricing";
 import { InsufficientStockError, releaseStock, reserveStock, toConflict } from "./stock";
 import { refundPayment } from "./payment.service";
 
@@ -22,6 +24,9 @@ export type CreateOrderInput = {
     note?: string;
   };
   phoneNumber: string;
+  /** Guests only: an account already has a name and email. */
+  contactName?: string;
+  contactEmail?: string;
 };
 
 export const orderInclude = {
@@ -58,7 +63,7 @@ const formatAddress = (a: NonNullable<CreateOrderInput["address"]>) => {
   );
 };
 
-/** Unpaid, unexpired orders one account may have at a time. */
+/** Unpaid, unexpired orders one account (or, for guests, one phone number) may have at a time. */
 const MAX_OPEN_ORDERS = 3;
 
 const newOrderNumber = () => {
@@ -71,37 +76,22 @@ const newOrderNumber = () => {
  * Prices and stock come from the database, never the client. Stock is reserved
  * inside the same transaction that creates the order.
  */
-export const createOrder = async (userId: string, input: CreateOrderInput) => {
+export const createOrder = async (userId: string | null, input: CreateOrderInput) => {
+  if (!userId && !input.contactName) throw badRequest("Нэрээ оруулна уу");
   // Unpaid orders hold stock: one account may not lock up the shop's stock with many of them.
-  const open = await prisma.order.count({ where: { userId, status: "PENDING_PAYMENT", expiresAt: { gt: new Date() } } });
+  // "+97699112233" and "99112233" are the same guest.
+  const owner = userId ? { userId } : { userId: null, phoneNumber: { endsWith: input.phoneNumber.slice(-8) } };
+  const open = await prisma.order.count({ where: { ...owner, status: "PENDING_PAYMENT", expiresAt: { gt: new Date() } } });
   if (open >= MAX_OPEN_ORDERS) {
     throw conflict(`Танд төлөгдөөгүй ${open} захиалга байна. Эхлээд тэдгээрийг төлөх эсвэл цуцална уу.`);
   }
-  // Merge duplicate lines.
-  const quantities = new Map<string, number>();
-  for (const item of input.items) {
-    quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity);
+  const { lines, quantities, products, subtotal } = await priceCart(input.items);
+  for (const { productId } of input.items) {
+    const product = products.get(productId);
+    if (!product) throw conflict("Сагсанд худалдаалагдахгүй бараа байна", { productId });
+    if (product.stock < quantities.get(productId)!) throw toConflict(new InsufficientStockError(product.name));
   }
-  const products = await prisma.product.findMany({
-    where: { id: { in: [...quantities.keys()] } },
-    select: { id: true, name: true, finalPrice: true, isActive: true, stock: true, images: true },
-  });
-  const byId = new Map(products.map((p) => [p.id, p]));
 
-  const lines = [...quantities.entries()].map(([productId, quantity]) => {
-    const product = byId.get(productId);
-    if (!product || !product.isActive) throw conflict("Сагсанд худалдаалагдахгүй бараа байна", { productId });
-    if (product.stock < quantity) throw toConflict(new InsufficientStockError(product.name));
-    return {
-      productId,
-      quantity,
-      name: product.name,
-      price: product.finalPrice,
-      image: product.images[0] ?? null,
-    };
-  });
-
-  const subtotal = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
   const deliveryFee = deliveryFeeFor(input.deliveryType, subtotal);
   if (input.deliveryType === "DELIVERY" && !input.address) throw badRequest("Хүргэлтийн хаяг шаардлагатай");
 
@@ -118,6 +108,8 @@ export const createOrder = async (userId: string, input: CreateOrderInput) => {
             deliveryType: input.deliveryType,
             deliveryAddress: input.deliveryType === "DELIVERY" && input.address ? formatAddress(input.address) : null,
             phoneNumber: input.phoneNumber,
+            contactName: userId ? null : input.contactName,
+            contactEmail: userId ? null : input.contactEmail,
             expiresAt: new Date(Date.now() + env.ORDER_PAYMENT_TIMEOUT_MINUTES * 60_000),
             items: { create: lines },
           },
@@ -173,10 +165,10 @@ const cancelPaidOrder = async (orderId: string) => {
   return { canceled: true, refunds };
 };
 
-export const cancelOrder = async (orderId: string, actor: { id: string; isAdmin: boolean }) => {
+export const cancelOrder = async (orderId: string, actor: OrderActor) => {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) throw notFound("Захиалга олдсонгүй");
-  if (!actor.isAdmin && order.userId !== actor.id) throw forbidden();
+  assertOrderAccess(order, actor);
 
   if (order.status === "PENDING_PAYMENT") {
     const ok = await cancelPendingOrder(orderId);

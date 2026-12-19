@@ -24,13 +24,16 @@ export function ProductCard({ product, methods, priority = false }: { product: P
   const out = product.stock <= 0;
   const off = discountPercent(product.price, product.salePrice);
   const monthly = bestInstallment(product.finalPrice, methods);
+  // A card for several colors/capacities shows the model's name and its lowest price.
+  const many = (product.variantCount ?? 1) > 1;
+  const name = many ? product.variantGroup! : product.name;
   return (
     <div className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-gray-200 bg-white transition hover:border-primary/40 hover:shadow-lg">
       <Link href={`/products/${product.slug}`} className="relative block aspect-square bg-white">
         {product.images[0] && (
           <Image
             src={product.images[0]}
-            alt={product.name}
+            alt={name}
             fill
             priority={priority}
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 240px"
@@ -48,13 +51,15 @@ export function ProductCard({ product, methods, priority = false }: { product: P
       <div className="flex flex-1 flex-col gap-1 border-t border-gray-100 p-3">
         <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{product.brand.name}</span>
         <Link href={`/products/${product.slug}`} className="line-clamp-2 min-h-10 text-sm font-medium leading-5 hover:text-primary-ink">
-          {product.name}
+          {name}
         </Link>
-        <StockState stock={product.stock} quiet />
+        {many && <span className="text-xs text-gray-500">{product.variantCount} хувилбартай</span>}
+        {!many && <StockState stock={product.stock} quiet />}
+        {many && out && <StockState stock={0} />}
         <div className="mt-auto flex items-end justify-between gap-2 pt-2">
           <div className="min-w-0">
             {product.salePrice && <div className="text-xs text-gray-400 line-through">{formatPrice(product.price)}</div>}
-            <div className={`text-base font-bold ${product.salePrice ? "text-red-600" : ""}`}>{formatPrice(product.finalPrice)}</div>
+            <div className={`text-base font-bold ${product.salePrice ? "text-red-600" : ""}`}>{formatPrice(product.finalPrice)}{many && <span className="inline-block whitespace-nowrap text-xs font-medium">-өөс</span>}</div>
             {monthly && (
               <div className="truncate text-[11px] text-gray-500" title={`${monthly.label}: ${monthly.installments} хуваан төлөх`}>
                 Сард <b className="font-semibold text-gray-700">{formatPrice(monthly.perPayment)}</b>-өөс

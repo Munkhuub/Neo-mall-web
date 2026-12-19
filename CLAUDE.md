@@ -21,6 +21,7 @@ npm run db:migrate     # prisma migrate dev  (prisma.config.ts reads DATABASE_UR
 npx neon@latest env pull   # refresh Neon vars in .env (project linked via .neon + neon.ts; neon CLI is not installed globally)
 npm run db:seed        # prisma/seed.ts: categories, brands, 18 products, banners, admin from ADMIN_EMAIL/PASSWORD
 npm run db:admin       # prisma/admin.ts: only the admin account (create, or reset password + promote) from ADMIN_EMAIL/PASSWORD
+npm run db:restructure # prisma/restructure-catalog.ts: one-time category/variant change to an existing catalog; dry run unless `-- --apply`
 npx prisma generate    # → src/generated/prisma (gitignored; postinstall runs it)
 
 # web
@@ -42,9 +43,12 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
 | `controllers/product` | list (filters, facets, `ids`, admin `includeInactive`/`lowStock`), detail by slug **or** UUID + `similar`, CRUD |
 | `controllers/order` | create, admin list, `/me`, detail (never the payment payload; admins get each payment's `error` and failed/manual `refund` via `paymentIssues`), PATCH status (admin) or cancel (owner), bulk-status |
 | `controllers/payment` | methods, create, callback (a provider's `callbackReply`, e.g. QPay's `SUCCESS`, is sent even on errors), check (page polling; `?manual=1` = the customer's "Төлбөр шалгах" button), storepay limit, report, `POST /payment/refunded/:paymentId` (admin marks a hand-made refund done → REFUNDED; route sits before `/:provider/:orderId`) |
+| `controllers/loan` | lenders' terms (`/loan/offers`: public list, admin CRUD) and loan requests (`/loan/requests`: public create, admin list/status/delete; `/:id/register` decrypts one register number and logs who looked) |
 | `controllers/misc` | wishlist, dashboard summary, cron cancel-expired (Bearer CRON_SECRET), Cloudinary upload signature |
 | `services/order.service` | createOrder, cancelPendingOrder, cancelOrder, updateOrderStatus, cancelExpiredOrders |
 | `services/payment.service` | createPayment, processPaidPayment, refundPayment, checkOrderPayments (`final` cron / `poll` page / `manual` button), handleCallback, availableMethods |
+| `services/pricing.ts` | `priceCart`: the only place a cart is priced (bundle discounts split a line by percent); used by `POST /order/quote` and createOrder |
+| `services/order-access.ts` | `orderActor(req)` + `assertOrderAccess`: admin, owner, or guest with the order's signed `X-Order-Key` |
 | `services/expiry.ts` | `sweepBeforeStock` middleware (product list/detail, order create): at most once a minute per instance, cancels up to 10 expired unpaid orders after a final provider check, so stock returns even when the cron runs only daily |
 | `services/stock.ts` | reserveStock / releaseStock (conditional updates), InsufficientStockError |
 | `payments/` | `types.ts` (PaymentProvider interface, fetchJson, `ProviderError` (`reason` is the admin-facing text, `message` adds the `qpay: ` prefix for logs; `status`), `ManualRefundRequired` (message = Mongolian instruction for the admin), TokenCache: tokens live in the `ProviderToken` table so all instances share one, falls back to memory if the DB fails), `qpay.ts` (production API unless `QPAY_BASE_URL`; retries once on 401 with a new token), `qpay-errors.ts` (QPay's error keys → Mongolian text, generated from the spec's `error_message` sheet; `qpayFetch` applies it), `storepay.ts`, `pocket.ts`, `index.ts` (registry) |
@@ -69,6 +73,12 @@ There are no automated tests. To verify a change, start a throwaway Postgres (Ho
     - E-barimt is not built: it needs QPay to activate it, a separate VAT invoice code, `district_code`, and a GS1 classification code per product.
 - **StorePay/Pocket adapters are unverified** (no public docs; based on Go SDKs). StorePay `loan/check` value true = paid; Pocket states come from env. Both `refund()` throw `ManualRefundRequired`.
 
+- **Variants:** products with the same `variantGroup` are one model (unique color+storage inside the group); each is a normal product with its own price, stock, slug. Public lists return one card per group (cheapest in stock, `variantCount`) via `collapseVariants`; `ids`, `variants=all` and admin lists return every product. Names shown or stored for a variant go through `fullName` (`api/src/lib/variants.ts`, same rule in `web/src/lib/variants.ts`).
+- **Bundles:** `BundleItem` rows are copied to every variant of the main product's group; one main unit discounts one unit of each accessory. Never compute the discount in the browser for a total: use `useQuote`.
+- **Guest orders** have `userId` null. Use `authenticateOrGuest` on routes guests may use (an expired token must stay a 401, not become a guest). The key is a JWT with purpose `order`; the browser keeps it in `stores/guest-orders.ts` and `lib/api.ts` adds the header. Guests: 5 orders/30 min per IP, 3 open orders per phone.
+- **Loan requests** store the register number AES-256-GCM encrypted (`lib/crypto.ts`, `LOAN_DATA_KEY`). Never log it or return it in a list.
+- **Never put `.default()` in a schema that is also used with `.partial()`:** zod applies it on PATCH (a stock-only save once wiped images and specs).
+
 ### Backend conventions
 - Validate input with zod v4 (`z.uuid()`, `z.email()`) through `parse()`. Error messages are in **Mongolian**.
 - Express 5 forwards async errors on its own; just `throw` HttpError. `req.body` is undefined when there is no JSON body.
@@ -84,19 +94,20 @@ To change the schema, edit `schema.prisma`, then run `npm run db:migrate -- --na
 | Path | What it holds |
 |---|---|
 | `app/layout.tsx` | Inter (latin+cyrillic+cyrillic-ext), `<AuthInit/>`, Toaster |
-| `app/(shop)/` | Layout follows pc-mall.mn's structure (own branding): layout (Header+Footer+CartDrawer+CompareBar, gray-50 bg), `page` (home, ISR 60s: category sidebar + banner, service strip, sale/new rows, one row per top category), `products` (listing, SSR, breadcrumb + subcategory chips), `products/[slug]` (detail: price/instalment box, service aside, tabs, JSON-LD, OG), `compare` (spec table, diff-only), `help` (delivery/payment/instalments, reads `/payment/methods`), `cart`, `checkout` (3 steps: delivery+recipient → payment → review+terms), `orders/[orderId]` (payment panel + polling), `account`, `account/orders`, `wishlist` |
+| `app/(shop)/` | Layout follows pc-mall.mn's structure (own branding): layout (Header+Footer+CartDrawer+CompareBar, gray-50 bg), `page` (home, ISR 60s: full-width banner shown uncropped, loan banner, service strip, sale/new rows, one row per top category), `products` (listing, SSR, breadcrumb + subcategory chips), `products/[slug]` (detail: price box, VariantPicker, PaymentOptions aside with monthly amounts, BundleBox, tabs, JSON-LD, OG), `compare` (spec table, diff-only), `loan` (loan request form, `?product=<slug>&offer=<id>`), `help` (delivery/payment/instalments, reads `/payment/methods`), `cart`, `checkout` (guests allowed; 3 steps: delivery+recipient → payment → review+terms), `orders/[orderId]` (payment panel + polling), `account`, `account/orders`, `wishlist` |
 | `app/(auth)/` | signin (`?next=`, `?verified=`), signup, forgot-password, reset-password |
-| `app/admin/` | dashboard, products (list/new/[id]), inventory, categories, brands, banners, orders (bulk, [id]), payments report, users. Guarded by `AdminShell` → `RequireAuth admin` |
+| `app/admin/` | dashboard, products (list/new/[id]), inventory, categories, brands, banners, orders (bulk, [id]), loans (requests + lenders' terms), payments report, users. Guarded by `AdminShell` → `RequireAuth admin` |
 | `lib/api.ts` | **Browser** axios (`baseURL "/api"`, Bearer from auth store, single-flight refresh on 401), `errorMessage(e)` |
 | `lib/server-api.ts` | **Server** `apiGet<T>(path, revalidate)`: hits `API_URL` directly, null on 404, throws otherwise; `getPaymentConfig()` (never throws) |
-| `lib/site.ts` | `SITE` hotline/email/address/hours/delivery note: **placeholders**, replace before launch |
+| `lib/site.ts` | `SITE` hotline/email/address/hours/delivery note; email and hours are still **placeholders** |
 | `lib/installment.ts` | `installmentOffers`/`bestInstallment(price, methods)`: "сард ~X₮" from each method's `installments` + min/max |
+| `lib/loan.ts` / `use-quote.ts` | annuity estimate of a lease payment; cart priced by the API |
 | `lib/types.ts` / `format.ts` / `validation.ts` | shared types; `formatPrice` (2,499,000₮), status/method labels & colors, `UB_DISTRICTS`; Yup `phone/email/password` |
 | `lib/image-loader.ts` | next/image custom loader (Cloudinary `f_auto,q_auto,w_`) |
 | `stores/auth.ts` | zustand: user, accessToken (in memory only), status loading/authenticated/guest |
 | `stores/cart.ts` | zustand persist `neomall-cart`: add (clamps to stock), setQuantity, remove, sync(products) |
 | `stores/compare.ts` / `wishlist.ts` / `ui.ts` | compare list (persist `neomall-compare`, max 4); wishlist ids loaded once by `AuthInit` (heart buttons read it, no per-card fetch); `cartOpen` for the drawer |
-| `components/` | `layout/` Header (server, fetches categories) → HeaderBar (client: top bar, MegaMenu, icon actions), CategoryIcon (icon from category name); `cart/` CartDrawer; `compare/` CompareBar; `product/` ProductCard (+ StockState, ProductGrid, ProductRow; pass `methods` for the monthly amount; usable in client trees), Filters+SortSelect+ActiveFilters, Gallery (lightbox), ProductTabs, BuyBox, WishlistButton/CompareButton (`variant` box|icon); `order/` PaymentPanel, StatusTimeline; `admin/` AdminShell (+ shared class strings `btnPrimary`, `input`, `th`, `td`), ProductForm, ImageUploader (signed upload or URL), EntityDialog, SalesChart; `forms/` Field (Formik-bound), SubmitButton; `common/` Price, Pager, StatusBadge, RequireAuth, EmptyState, Logo; `ui/` shadcn |
+| `components/` | `layout/` Header (server, fetches categories) → HeaderBar (client: top bar, address ticker, BrandMenu, category row with dropdowns, icon actions), CategoryIcon (icon from category name); `cart/` CartDrawer; `compare/` CompareBar; `product/` ProductCard (+ StockState, ProductGrid, ProductRow; pass `methods` for the monthly amount; usable in client trees), Filters+SortSelect+ActiveFilters, Gallery (lightbox), ProductTabs, BuyBox, WishlistButton/CompareButton (`variant` box|icon); `order/` PaymentPanel, StatusTimeline; `admin/` AdminShell (+ shared class strings `btnPrimary`, `input`, `th`, `td`), ProductForm, ImageUploader (signed upload or URL), EntityDialog, SalesChart; `forms/` Field (Formik-bound), SubmitButton; `common/` Price, Pager, StatusBadge, RequireAuth, EmptyState, Logo; `ui/` shadcn |
 
 ### Frontend conventions
 - Browser → API always goes through the `next.config.ts` rewrite `/api/:path*` → `API_URL` (keeps the refresh cookie first-party). Never call the API origin from the browser.

@@ -39,6 +39,8 @@ export const env = {
   /** Public base URL of this API, used for payment provider callbacks and email links. */
   API_PUBLIC_URL: str("API_PUBLIC_URL", vercelSite ? `${vercelSite}/api` : "http://localhost:4000"),
   CRON_SECRET: opt("CRON_SECRET"),
+  /** 32 bytes in base64; encrypts register numbers in loan requests. Without it the loan form is off. */
+  LOAN_DATA_KEY: opt("LOAN_DATA_KEY"),
 
   SMTP_HOST: opt("SMTP_HOST"),
   SMTP_PORT: num("SMTP_PORT", 587),

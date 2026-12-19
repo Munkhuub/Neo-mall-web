@@ -28,8 +28,10 @@ export function BannerCarousel({ banners }: { banners: Banner[] }) {
         <CarouselContent className="ml-0">
           {banners.map((b, i) => {
             const img = (
-              <div className="relative aspect-[16/7] overflow-hidden rounded-xl bg-gray-100 sm:aspect-[16/6]">
-                <Image src={b.image} alt={b.title ?? "Neo Mall"} fill priority={i === 0} sizes="(max-width: 1280px) 100vw, 1280px" className="object-cover" />
+              // The whole picture is always shown. One that isn't 16:6 gets a blurred copy of itself at the sides, not a crop.
+              <div className="relative aspect-[16/6] overflow-hidden rounded-xl bg-gray-100">
+                <Image src={b.image} alt="" aria-hidden fill sizes="200px" className="scale-110 object-cover blur-xl" />
+                <Image src={b.image} alt={b.title ?? "Neo Mall"} fill priority={i === 0} sizes="(max-width: 1280px) 100vw, 1280px" className="object-contain" />
               </div>
             );
             return (

@@ -66,7 +66,8 @@ type OrderMail = {
   items: { name: string; price: number; quantity: number }[];
 };
 
-export const sendOrderPaidEmail = (to: string, order: OrderMail) => {
+/** `orderKey` lets a guest open the order from the email without an account. */
+export const sendOrderPaidEmail = (to: string, order: OrderMail, orderKey?: string) => {
   const rows = order.items
     .map(
       (i) =>
@@ -81,7 +82,7 @@ export const sendOrderPaidEmail = (to: string, order: OrderMail) => {
       `<table style="width:100%;border-collapse:collapse">${rows}
         <tr><td style="padding:4px 0">Хүргэлт</td><td style="text-align:right">${formatMnt(order.deliveryFee)}</td></tr>
         <tr><td style="padding:8px 0;font-weight:bold">Нийт</td><td style="text-align:right;font-weight:bold">${formatMnt(order.totalPrice)}</td></tr>
-      </table>${button(`${clientUrl}/orders/${order.id}`, "Захиалга харах")}`,
+      </table>${button(`${clientUrl}/orders/${order.id}${orderKey ? `?key=${encodeURIComponent(orderKey)}` : ""}`, "Захиалга харах")}`,
     ),
   );
 };

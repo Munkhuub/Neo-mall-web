@@ -17,6 +17,7 @@ type Summary = {
   topProducts: { productId: string; name: string; quantity: number }[];
   lowStock: { id: string; name: string; slug: string; stock: number }[];
   lowStockThreshold: number;
+  newLoanRequests: number;
   daily: { day: string; sales: number; orders: number }[];
 };
 
@@ -41,6 +42,11 @@ export default function DashboardPage() {
   return (
     <>
       <PageTitle title="Хянах самбар" />
+      {data.newLoanRequests > 0 && (
+        <Link href="/admin/loans" className="mb-4 block rounded-xl border border-primary bg-primary/5 p-4 text-sm font-medium hover:bg-primary/10">
+          {data.newLoanRequests} шинэ зээлийн хүсэлт хариу хүлээж байна →
+        </Link>
+      )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Tile label="Өнөөдрийн борлуулалт" value={formatPrice(data.today.sales)} sub={`${data.today.orders} захиалга`} />
         <Tile label="Энэ сарын борлуулалт" value={formatPrice(data.month.sales)} sub={`${data.month.orders} захиалга`} />

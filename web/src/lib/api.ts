@@ -2,6 +2,7 @@
 
 import axios, { AxiosError } from "axios";
 import { useAuthStore } from "@/stores/auth";
+import { useGuestOrders } from "@/stores/guest-orders";
 
 /** Browser API client. Requests go through the Next.js /api rewrite (same origin). */
 export const api = axios.create({ baseURL: "/api", withCredentials: true });
@@ -9,6 +10,10 @@ export const api = axios.create({ baseURL: "/api", withCredentials: true });
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken;
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  // A guest's order is opened with its key instead of a session.
+  const orderId = /^\/(?:order|payment\/[a-z]+)\/([0-9a-f-]{36})$/.exec(config.url ?? "")?.[1];
+  const key = orderId && useGuestOrders.getState().keys[orderId];
+  if (key) config.headers["X-Order-Key"] = key;
   return config;
 });
 

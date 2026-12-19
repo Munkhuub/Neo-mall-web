@@ -1,7 +1,8 @@
 import { env } from "../config/env";
-import { badRequest, conflict, forbidden, HttpError, notFound } from "../lib/http";
+import { badRequest, conflict, HttpError, notFound } from "../lib/http";
 import { logError, logInfo } from "../lib/logger";
 import { sendOrderPaidEmail } from "../lib/mailer";
+import { signOrderKey } from "../lib/tokens";
 import { Payment, PaymentStatus, Prisma, prisma } from "../lib/prisma";
 import {
   ManualRefundRequired,
@@ -12,6 +13,7 @@ import {
   type CheckPaymentResult,
   type PublicPaymentData,
 } from "../payments";
+import { assertOrderAccess, type OrderActor } from "./order-access";
 import { InsufficientStockError, reserveStock } from "./stock";
 
 type Payload = {
@@ -82,7 +84,7 @@ export const availableMethods = (amount?: number) =>
     }));
 
 export const createPayment = async (
-  userId: string,
+  actor: OrderActor,
   providerKey: string,
   orderId: string,
   options: { phoneNumber?: string },
@@ -92,7 +94,7 @@ export const createPayment = async (
 
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) throw notFound("Захиалга олдсонгүй");
-  if (order.userId !== userId) throw forbidden();
+  assertOrderAccess(order, actor);
   if (order.status !== "PENDING_PAYMENT" || order.expiresAt < new Date()) {
     throw conflict("Захиалга төлбөр хүлээх төлөвт байхгүй байна");
   }
@@ -213,7 +215,8 @@ export const processPaidPayment = async (paymentId: string, check: CheckPaymentR
       where: { id: payment.orderId },
       include: { items: true, user: { select: { email: true } } },
     });
-    if (order) await sendOrderPaidEmail(order.user.email, order);
+    const to = order?.user?.email ?? order?.contactEmail;
+    if (order && to) await sendOrderPaidEmail(to, order, order.userId ? undefined : signOrderKey(order.id));
   }
   return outcome;
 };
@@ -335,12 +338,12 @@ export const checkOrderPayments = async (orderId: string, mode: CheckMode = "fin
 
 export const getOrderPaymentState = async (
   orderId: string,
-  user: { id: string; isAdmin: boolean },
+  actor: OrderActor,
   mode: Exclude<CheckMode, "final"> = "poll",
 ) => {
   const order = await prisma.order.findUnique({ where: { id: orderId } });
   if (!order) throw notFound("Захиалга олдсонгүй");
-  if (!user.isAdmin && order.userId !== user.id) throw forbidden();
+  assertOrderAccess(order, actor);
   if (order.status === "PENDING_PAYMENT" || order.status === "CANCELED") await checkOrderPayments(orderId, mode);
   const fresh = await prisma.order.findUniqueOrThrow({
     where: { id: orderId },

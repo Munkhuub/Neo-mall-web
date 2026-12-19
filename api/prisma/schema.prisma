@@ -112,16 +112,39 @@ model Product {
   specs          Json           @default("[]")
   description    String?
   warrantyMonths Int            @default(0)
+  /// Products with the same value are one model sold in several colors/capacities. Each keeps its own price,
+  /// stock and images; the shop lists the group as one card and switches between them on the product page.
+  variantGroup   String?
+  color          String?
+  storage        String?
   isActive       Boolean        @default(true)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   orderItems     OrderItem[]
   wishlistedBy   WishlistItem[]
+  bundleItems    BundleItem[]   @relation("BundleMain")
+  bundledWith    BundleItem[]   @relation("BundleAccessory")
+  loanRequests   LoanRequest[]
 
   @@index([categoryId])
   @@index([brandId])
   @@index([finalPrice])
   @@index([createdAt])
+  @@index([variantGroup])
+}
+
+/// "Buy together": `accessory` costs discountPercent less when `product` is in the same order.
+/// Every product of a variant group carries the same rows.
+model BundleItem {
+  productId       String  @db.Uuid
+  accessoryId     String  @db.Uuid
+  discountPercent Int     @default(0)
+  sortOrder       Int     @default(0)
+  product         Product @relation("BundleMain", fields: [productId], references: [id], onDelete: Cascade)
+  accessory       Product @relation("BundleAccessory", fields: [accessoryId], references: [id], onDelete: Cascade)
+
+  @@id([productId, accessoryId])
+  @@index([accessoryId])
 }
 
 model Banner {
@@ -138,13 +161,17 @@ model Banner {
 model Order {
   id              String       @id @default(uuid()) @db.Uuid
   orderNumber     String       @unique
-  userId          String       @db.Uuid
-  user            User         @relation(fields: [userId], references: [id], onDelete: Restrict)
+  /// Null for a guest order: the customer opens it with a signed order key instead of an account.
+  userId          String?      @db.Uuid
+  user            User?        @relation(fields: [userId], references: [id], onDelete: Restrict)
   /// Items subtotal + deliveryFee: the amount to be paid.
   totalPrice      Int
   deliveryType    DeliveryType
   deliveryAddress String?
   phoneNumber     String
+  /// Guest orders only; account orders use the user's name and email.
+  contactName     String?
+  contactEmail    String?
   deliveryFee     Int          @default(0)
   status          OrderStatus  @default(PENDING_PAYMENT)
   /// Unpaid orders are canceled by the cron after this time. BNPL can extend it.
@@ -162,16 +189,19 @@ model Order {
 }
 
 model OrderItem {
-  id        String   @id @default(uuid()) @db.Uuid
-  orderId   String   @db.Uuid
-  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  id              String   @id @default(uuid()) @db.Uuid
+  orderId         String   @db.Uuid
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
   /// Nullable so a product can be deleted without losing order history (name/price are snapshots).
-  productId String?  @db.Uuid
-  product   Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
-  name      String
-  image     String?
-  price     Int
-  quantity  Int
+  productId       String?  @db.Uuid
+  product         Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+  name            String
+  image           String?
+  /// Unit price paid, after any bundle discount.
+  price           Int
+  quantity        Int
+  /// The "buy together" discount already taken off `price`.
+  discountPercent Int      @default(0)
 
   @@index([orderId])
   @@index([productId])
@@ -207,4 +237,52 @@ model ProviderToken {
   token     String
   expiresAt DateTime
   updatedAt DateTime @updatedAt
+}
+
+enum LoanRequestStatus {
+  NEW
+  CONTACTED
+  APPROVED
+  REJECTED
+}
+
+/// A lender's terms, entered by admins: used to show "сард ……₮" and as a choice on the loan request form.
+model LoanOffer {
+  id                 String        @id @default(uuid()) @db.Uuid
+  lender             String
+  logo               String?
+  months             Int
+  /// Monthly interest in hundredths of a percent: 250 = 2.5% a month.
+  monthlyRateBp      Int
+  downPaymentPercent Int           @default(0)
+  minAmount          Int           @default(0)
+  /// Null = no upper limit.
+  maxAmount          Int?
+  sortOrder          Int           @default(0)
+  isActive           Boolean       @default(true)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  requests           LoanRequest[]
+}
+
+model LoanRequest {
+  id                String            @id @default(uuid()) @db.Uuid
+  name              String
+  phoneNumber       String
+  /// Register number, AES-256-GCM encrypted with LOAN_DATA_KEY (lib/crypto.ts). Never returned in lists.
+  registerEncrypted String
+  /// What the customer wants, in their words.
+  productText       String
+  productId         String?           @db.Uuid
+  product           Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  offerId           String?           @db.Uuid
+  offer             LoanOffer?        @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  status            LoanRequestStatus @default(NEW)
+  adminNote         String?
+  /// When the customer agreed to their personal data being used for this request.
+  consentAt         DateTime
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([status, createdAt])
 }

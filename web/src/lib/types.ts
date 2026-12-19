@@ -41,6 +41,12 @@ export type Product = {
   specs: Spec[];
   description: string | null;
   warrantyMonths: number;
+  /** Products sharing this are colors/capacities of one model. */
+  variantGroup: string | null;
+  color: string | null;
+  storage: string | null;
+  /** Lists only: how many variants this card stands for. */
+  variantCount?: number;
   isActive: boolean;
   createdAt: string;
   brandId: string;
@@ -49,7 +55,46 @@ export type Product = {
   category: { id: string; name: string; slug: string; parentId?: string | null; parent?: { name: string; slug: string } | null };
 };
 
-export type ProductDetail = Product & { similar: Product[] };
+export type Variant = Pick<Product, "id" | "slug" | "color" | "storage" | "finalPrice" | "stock">;
+/** An accessory that costs `discountPercent` less when bought with the product. */
+export type BundleOffer = { discountPercent: number; product: Product };
+export type ProductDetail = Product & { similar: Product[]; variants: Variant[]; bundle: BundleOffer[] };
+
+export type Quote = {
+  lines: { productId: string; quantity: number; price: number; discountPercent: number }[];
+  /** After bundle discounts, without delivery. */
+  subtotal: number;
+  discount: number;
+  deliveryFee: number;
+  freeDeliveryThreshold: number;
+};
+
+export type LoanOffer = {
+  id: string;
+  lender: string;
+  logo: string | null;
+  months: number;
+  /** Hundredths of a percent a month: 250 = 2.5%. */
+  monthlyRateBp: number;
+  downPaymentPercent: number;
+  minAmount: number;
+  maxAmount: number | null;
+  sortOrder: number;
+  isActive: boolean;
+};
+export type LoanConfig = { offers: LoanOffer[]; acceptsRequests: boolean };
+export type LoanRequestStatus = "NEW" | "CONTACTED" | "APPROVED" | "REJECTED";
+export type LoanRequest = {
+  id: string;
+  name: string;
+  phoneNumber: string;
+  productText: string;
+  status: LoanRequestStatus;
+  adminNote: string | null;
+  createdAt: string;
+  product: { id: string; name: string; slug: string; finalPrice: number } | null;
+  offer: { id: string; lender: string; months: number } | null;
+};
 
 export type Facets = {
   brands: { id: string; name: string; slug: string; count: number }[];
@@ -68,7 +113,7 @@ export type Banner = {
   isActive: boolean;
 };
 
-export type OrderItem = { id: string; productId: string | null; name: string; image: string | null; price: number; quantity: number };
+export type OrderItem = { id: string; productId: string | null; name: string; image: string | null; price: number; quantity: number; discountPercent: number };
 
 export type PaymentSummary = {
   id: string;
@@ -97,7 +142,10 @@ export type PublicPayment = PaymentSummary & {
 export type Order = {
   id: string;
   orderNumber: string;
-  userId: string;
+  /** Null for a guest order; contactName/contactEmail are set instead. */
+  userId: string | null;
+  contactName: string | null;
+  contactEmail: string | null;
   totalPrice: number;
   deliveryFee: number;
   deliveryType: DeliveryType;
@@ -110,7 +158,7 @@ export type Order = {
   createdAt: string;
   items: OrderItem[];
   payments: PaymentSummary[];
-  user?: { id: string; email: string; name: string | null; phoneNumber?: string };
+  user?: { id: string; email: string; name: string | null; phoneNumber?: string } | null;
 };
 
 export type PaymentOption = {

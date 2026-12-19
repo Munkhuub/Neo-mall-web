@@ -9,11 +9,14 @@ import { api } from "@/lib/api";
 import { useMounted } from "@/lib/use-mounted";
 import { formatPrice } from "@/lib/format";
 import type { Paged, Product } from "@/lib/types";
-import { cartSubtotal, useCartStore } from "@/stores/cart";
+import { useQuote } from "@/lib/use-quote";
+import { useCartStore } from "@/stores/cart";
+import { DiscountRow, LinePrice } from "@/components/cart/LinePrice";
 
 export default function CartPage() {
   const { items, setQuantity, remove, clear, sync } = useCartStore();
   const mounted = useMounted();
+  const { quote, subtotal, discount } = useQuote(items, mounted);
 
   // Refresh price and stock: the cart in localStorage may be days old.
   useEffect(() => {
@@ -30,7 +33,6 @@ export default function CartPage() {
     return <EmptyState icon={ShoppingCart} title="Таны сагс хоосон байна" text="Таалагдсан бараагаа сагсанд нэмээрэй." action={{ href: "/products", label: "Бараа үзэх" }} />;
   }
 
-  const subtotal = cartSubtotal(items);
   return (
     <div>
       <div className="mb-6 flex items-center gap-4">
@@ -66,7 +68,7 @@ export default function CartPage() {
                     </button>
                   </div>
                   {item.quantity >= item.stock && <span className="text-xs text-amber-600">Үлдэгдэл: {item.stock}</span>}
-                  <span className="font-semibold">{formatPrice(item.price * item.quantity)}</span>
+                  <LinePrice item={item} quote={quote} />
                 </div>
               </div>
             </li>
@@ -77,6 +79,11 @@ export default function CartPage() {
           <h2 className="font-semibold">Захиалгын дүн</h2>
           <div className="flex justify-between text-sm">
             <span>Барааны үнэ</span>
+            <span>{formatPrice(subtotal + discount)}</span>
+          </div>
+          <DiscountRow discount={discount} />
+          <div className="flex justify-between border-t pt-3 font-bold">
+            <span>Нийт</span>
             <span>{formatPrice(subtotal)}</span>
           </div>
           <p className="text-xs text-gray-500">Хүргэлтийн төлбөрийг дараагийн алхамд тооцно.</p>

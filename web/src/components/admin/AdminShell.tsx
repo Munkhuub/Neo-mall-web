@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { BarChart3, Boxes, CreditCard, FolderTree, Image as ImageIcon, LayoutDashboard, Menu, Package, ShoppingBag, Store, Tags, Users, X } from "lucide-react";
+import { BarChart3, Boxes, CreditCard, FolderTree, HandCoins, Image as ImageIcon, LayoutDashboard, Menu, Package, ShoppingBag, Store, Tags, Users, X } from "lucide-react";
 import { Logo } from "@/components/common/Logo";
 import { RequireAuth } from "@/components/common/RequireAuth";
 
 const nav = [
   { href: "/admin", label: "Хянах самбар", icon: LayoutDashboard },
   { href: "/admin/orders", label: "Захиалга", icon: ShoppingBag },
+  { href: "/admin/loans", label: "Зээлийн хүсэлт", icon: HandCoins },
   { href: "/admin/products", label: "Бүтээгдэхүүн", icon: Package },
   { href: "/admin/inventory", label: "Нөөц", icon: Boxes },
   { href: "/admin/categories", label: "Ангилал", icon: FolderTree },

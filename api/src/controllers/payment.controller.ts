@@ -7,7 +7,8 @@ import { PaymentMethod, prisma } from "../lib/prisma";
 import { providerByKey } from "../payments";
 import { storepay } from "../payments/storepay";
 import { storepayPossibleAmount } from "../payments/storepay";
-import { currentUser, isAdmin } from "../middlewares/auth";
+import { currentUser } from "../middlewares/auth";
+import { orderActor } from "../services/order-access";
 import { phoneSchema } from "./auth.controller";
 import {
   availableMethods,
@@ -29,7 +30,7 @@ export const getMethods = async (req: Request, res: Response) => {
 export const createPayment = async (req: Request, res: Response) => {
   const orderId = z.uuid().parse(req.params.orderId);
   const body = parse(z.object({ phoneNumber: phoneSchema.optional() }), req.body ?? {});
-  const payment = await createPaymentService(currentUser(req).id, String(req.params.provider), orderId, body);
+  const payment = await createPaymentService(orderActor(req), String(req.params.provider), orderId, body);
   res.status(201).json(payment);
 };
 
@@ -56,9 +57,8 @@ export const paymentCallback = async (req: Request, res: Response) => {
 /** Polled by the order page; `?manual=1` is the customer's "Төлбөр шалгах" button. */
 export const checkPayment = async (req: Request, res: Response) => {
   const orderId = z.uuid().parse(req.params.orderId);
-  const user = currentUser(req);
   const mode = req.query.manual === "1" ? "manual" : "poll";
-  res.json(await getOrderPaymentState(orderId, { id: user.id, isAdmin: isAdmin(req) }, mode));
+  res.json(await getOrderPaymentState(orderId, orderActor(req), mode));
 };
 
 export const storepayLimit = async (req: Request, res: Response) => {

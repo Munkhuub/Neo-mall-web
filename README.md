@@ -68,9 +68,13 @@ StorePay and Pocket Zero publish no public API documentation. The adapters (`api
 | — | `Product.model`, `Brand.slug`, `Category.image`, `Banner.title/sortOrder` | Search by model, SEO URLs, home page sections |
 | — | `Order.expiresAt` | Per-provider payment wait time (TDD: BNPL wait per provider) |
 | — | `Payment.fee`, `Payment.refundedAt` | Payment report: fees and reconciliation |
+| — | `Product.variantGroup/color/storage` | One card and one page per model; each color/capacity keeps its own price and stock |
+| — | `BundleItem`, `OrderItem.discountPercent` | "Buy together" discounts |
+| `Order.userId` required | nullable, plus `contactName/contactEmail` | Guest checkout |
+| — | `LoanOffer`, `LoanRequest` | Monthly lease amounts and loan requests |
 | `OrderItem.productId` required | nullable, `ON DELETE SET NULL` | Admin can delete products; order history keeps its name and price snapshot |
 | Separate client and admin apps | One Next.js app, admin under `/admin` | The existing app was a single project; the admin is guarded client-side and every admin API route requires the `ADMIN` role |
 
-Extra endpoints not in the TDD's list: `POST /auth/sign-out`, `POST /auth/resend-verification`, `GET /payment/methods` (BNPL limits and delivery fee for checkout), `POST /upload/signature` (signed Cloudinary uploads).
+Extra endpoints not in the TDD's list: `POST /order/quote` (cart price with bundle discounts), `/loan/offers` and `/loan/requests`, `POST /auth/sign-out`, `POST /auth/resend-verification`, `GET /payment/methods` (BNPL limits and delivery fee for checkout), `POST /upload/signature` (signed Cloudinary uploads).
 
 Search uses case-insensitive `ILIKE` on name, model and brand. Postgres full-text search or a `pg_trgm` index is the next step once the catalog grows.

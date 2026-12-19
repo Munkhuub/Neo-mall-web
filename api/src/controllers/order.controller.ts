@@ -1,21 +1,40 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
+import { env } from "../config/env";
 import { badRequest, forbidden, notFound, paged, pageParams, parse } from "../lib/http";
 import { OrderStatus, Prisma, prisma } from "../lib/prisma";
 import { currentUser, isAdmin } from "../middlewares/auth";
-import { cancelOrder, createOrder as createOrderService, orderInclude, updateOrderStatus } from "../services/order.service";
+import { signOrderKey } from "../lib/tokens";
+import { assertOrderAccess, orderActor } from "../services/order-access";
+import { cancelOrder, createOrder as createOrderService, deliveryFeeFor, orderInclude, updateOrderStatus } from "../services/order.service";
+import { priceCart } from "../services/pricing";
 import { paymentIssues } from "../services/payment.service";
 import { phoneSchema } from "./auth.controller";
 
 const statusSchema = z.enum(Object.values(OrderStatus) as [OrderStatus, ...OrderStatus[]]);
 
+const cartItems = z
+  .array(z.object({ productId: z.uuid(), quantity: z.number().int().min(1).max(100) }))
+  .min(1, "Сагс хоосон байна")
+  .max(50);
+
+/** What the cart costs right now, bundle discounts included. The cart and checkout show this, so it matches the order. */
+export const quote = async (req: Request, res: Response) => {
+  const { items } = parse(z.object({ items: cartItems }), req.body);
+  const { lines, subtotal, fullPrice } = await priceCart(items);
+  res.json({
+    lines: lines.map(({ productId, quantity, price, discountPercent }) => ({ productId, quantity, price, discountPercent })),
+    subtotal,
+    discount: fullPrice - subtotal,
+    deliveryFee: deliveryFeeFor("DELIVERY", subtotal),
+    freeDeliveryThreshold: env.FREE_DELIVERY_THRESHOLD,
+  });
+};
+
 export const createOrder = async (req: Request, res: Response) => {
   const body = parse(
     z.object({
-      items: z
-        .array(z.object({ productId: z.uuid(), quantity: z.number().int().min(1).max(100) }))
-        .min(1, "Сагс хоосон байна")
-        .max(50),
+      items: cartItems,
       deliveryType: z.enum(["DELIVERY", "PICKUP"]),
       address: z
         .object({
@@ -32,11 +51,14 @@ export const createOrder = async (req: Request, res: Response) => {
         })
         .optional(),
       phoneNumber: phoneSchema,
+      contactName: z.string().trim().max(100).optional(),
+      contactEmail: z.email("Имэйл буруу байна").trim().toLowerCase().optional(),
     }),
     req.body,
   );
-  const order = await createOrderService(currentUser(req).id, body);
-  res.status(201).json(order);
+  const order = await createOrderService(req.user?.id ?? null, body);
+  // A guest has no account to find the order in: the key is their only way back to it.
+  res.status(201).json(order.userId ? order : { ...order, orderKey: signOrderKey(order.id) });
 };
 
 export const listOrders = async (req: Request, res: Response) => {
@@ -50,6 +72,8 @@ export const listOrders = async (req: Request, res: Response) => {
       { orderNumber: { contains: term, mode: "insensitive" } },
       { phoneNumber: { contains: term } },
       { user: { email: { contains: term, mode: "insensitive" } } },
+      { contactName: { contains: term, mode: "insensitive" } },
+      { contactEmail: { contains: term, mode: "insensitive" } },
     ];
   }
   const [items, total] = await Promise.all([
@@ -87,7 +111,7 @@ export const getOrder = async (req: Request, res: Response) => {
   });
   if (!order) throw notFound("Захиалга олдсонгүй");
   const admin = isAdmin(req);
-  if (!admin && order.userId !== currentUser(req).id) throw forbidden();
+  assertOrderAccess(order, orderActor(req));
   // The payload never leaves the API; admins get why a payment failed or still needs a refund.
   const payments = order.payments.map(({ payload, ...p }) => (admin ? { ...p, ...paymentIssues(payload) } : p));
   res.json({ ...order, payments });
@@ -97,11 +121,10 @@ export const getOrder = async (req: Request, res: Response) => {
 export const patchOrder = async (req: Request, res: Response) => {
   const orderId = z.uuid().parse(req.params.orderId);
   const { status } = parse(z.object({ status: statusSchema }), req.body);
-  const user = currentUser(req);
   if (!isAdmin(req) && status !== "CANCELED") throw forbidden();
   const result = isAdmin(req)
-    ? await updateOrderStatus(orderId, status, user.id)
-    : await cancelOrder(orderId, { id: user.id, isAdmin: false });
+    ? await updateOrderStatus(orderId, status, currentUser(req).id)
+    : await cancelOrder(orderId, orderActor(req));
   const order = await prisma.order.findUniqueOrThrow({ where: { id: orderId }, include: orderInclude });
   res.json({ order, refunds: result.refunds });
 };

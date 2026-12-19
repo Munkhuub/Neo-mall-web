@@ -40,6 +40,19 @@ export const verifyRefreshToken = (token: string) => {
   return { userId: decoded.sub as string, pv: typeof decoded.pv === "string" ? decoded.pv : null };
 };
 
+/** Opens one guest order without an account; sent back in the X-Order-Key header and in email links. */
+export const signOrderKey = (orderId: string) =>
+  jwt.sign({ purpose: "order" }, env.JWT_SECRET, { subject: orderId, expiresIn: "180d" });
+
+export const verifyOrderKey = (key: string, orderId: string) => {
+  try {
+    const decoded = jwt.verify(key, env.JWT_SECRET, verifyOptions) as jwt.JwtPayload;
+    return decoded.purpose === "order" && decoded.sub === orderId;
+  } catch {
+    return false;
+  }
+};
+
 export const signEmailVerifyToken = (userId: string) =>
   jwt.sign({ purpose: "verify-email" }, env.JWT_SECRET, { subject: userId, expiresIn: "24h" });
 

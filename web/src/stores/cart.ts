@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Product } from "@/lib/types";
+import { fullName } from "@/lib/variants";
 
 export type CartItem = {
   productId: string;
@@ -37,7 +38,7 @@ export const useCartStore = create<CartState>()(
         const item: CartItem = {
           productId: product.id,
           slug: product.slug,
-          name: product.name,
+          name: fullName(product),
           image: product.images[0] ?? null,
           price: product.finalPrice,
           stock: product.stock,
@@ -63,7 +64,7 @@ export const useCartStore = create<CartState>()(
             .items.filter((i) => (byId.get(i.productId)?.stock ?? 0) > 0)
             .map((i) => {
               const p = byId.get(i.productId)!;
-              return { ...i, price: p.finalPrice, stock: p.stock, name: p.name, quantity: clamp(i.quantity, p.stock) };
+              return { ...i, price: p.finalPrice, stock: p.stock, name: fullName(p), quantity: clamp(i.quantity, p.stock) };
             }),
         });
       },

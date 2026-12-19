@@ -8,8 +8,10 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { api } from "@/lib/api";
 import { formatPrice } from "@/lib/format";
 import type { Paged, Product } from "@/lib/types";
-import { cartCount, cartSubtotal, useCartStore } from "@/stores/cart";
+import { useQuote } from "@/lib/use-quote";
+import { cartCount, useCartStore } from "@/stores/cart";
 import { useUiStore } from "@/stores/ui";
+import { DiscountRow, LinePrice } from "./LinePrice";
 
 /** Slide-in cart, opened from the header and after "add to cart". */
 export function CartDrawer() {
@@ -29,7 +31,7 @@ export function CartDrawer() {
   }, [open, sync]);
 
   const close = () => setOpen(false);
-  const subtotal = cartSubtotal(items);
+  const { quote, subtotal, discount } = useQuote(items, open);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -74,13 +76,14 @@ export function CartDrawer() {
                           <Plus className="size-3.5" />
                         </button>
                       </div>
-                      <span className="text-sm font-semibold">{formatPrice(item.price * item.quantity)}</span>
+                      <span className="text-sm"><LinePrice item={item} quote={quote} /></span>
                     </div>
                   </div>
                 </li>
               ))}
             </ul>
             <div className="space-y-3 border-t bg-gray-50 p-4">
+              <DiscountRow discount={discount} />
               <div className="flex justify-between text-base font-bold">
                 <span>Нийт</span>
                 <span>{formatPrice(subtotal)}</span>

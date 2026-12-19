@@ -62,7 +62,7 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
             <table className="w-full text-sm">
               <tbody className="divide-y">
                 {order.items.map((i) => (
-                  <tr key={i.id}><td className="py-2">{i.name}</td><td className="py-2 text-right tabular-nums">{formatPrice(i.price)} × {i.quantity}</td><td className="py-2 text-right font-medium tabular-nums">{formatPrice(i.price * i.quantity)}</td></tr>
+                  <tr key={i.id}><td className="py-2">{i.name}{i.discountPercent > 0 && <span className="ml-2 text-xs text-green-700">хамт авсан −{i.discountPercent}%</span>}</td><td className="py-2 text-right tabular-nums">{formatPrice(i.price)} × {i.quantity}</td><td className="py-2 text-right font-medium tabular-nums">{formatPrice(i.price * i.quantity)}</td></tr>
                 ))}
                 <tr><td className="py-2" colSpan={2}>Хүргэлт</td><td className="py-2 text-right tabular-nums">{formatPrice(order.deliveryFee)}</td></tr>
                 <tr className="font-bold"><td className="py-2" colSpan={2}>Нийт</td><td className="py-2 text-right tabular-nums">{formatPrice(order.totalPrice)}</td></tr>
@@ -104,7 +104,7 @@ export default function AdminOrderPage({ params }: { params: Promise<{ id: strin
           </section>
         </div>
         <aside className="h-fit space-y-3 rounded-xl border bg-white p-5 text-sm">
-          <div><p className="text-gray-500">Хэрэглэгч</p><p className="font-medium">{order.user?.name ?? "—"}</p><p>{order.user?.email}</p></div>
+          <div><p className="text-gray-500">Хэрэглэгч</p><p className="font-medium">{order.user ? order.user.name ?? "—" : `${order.contactName} (зочин)`}</p><p>{order.user?.email ?? order.contactEmail}</p></div>
           <div><p className="text-gray-500">Утас</p><p>{order.phoneNumber}</p></div>
           <div><p className="text-gray-500">Хүргэлт</p><p>{order.deliveryType === "PICKUP" ? "Дэлгүүрээс очиж авна" : order.deliveryAddress}</p></div>
           {order.paidAt && <div><p className="text-gray-500">Төлсөн</p><p>{formatDate(order.paidAt)}</p></div>}

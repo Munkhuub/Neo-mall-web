@@ -108,7 +108,7 @@ function Orders() {
                   <td className={td}><input type="checkbox" aria-label={`${o.orderNumber} сонгох`} checked={selected.has(o.id)} onChange={() => toggle(o.id)} /></td>
                   <td className={td}><Link href={`/admin/orders/${o.id}`} className="font-medium text-primary-ink hover:underline">{o.orderNumber}</Link></td>
                   <td className={`${td} whitespace-nowrap text-gray-500`}>{formatDate(o.createdAt)}</td>
-                  <td className={td}>{o.user?.name || o.user?.email}<div className="text-xs text-gray-500">{o.phoneNumber}</div></td>
+                  <td className={td}>{o.user ? o.user.name || o.user.email : <>{o.contactName} <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600">Зочин</span></>}<div className="text-xs text-gray-500">{o.phoneNumber}</div></td>
                   <td className={td}>{o.deliveryType === "PICKUP" ? "Очиж авна" : "Хүргэлт"}</td>
                   <td className={td}>{paid ? paymentMethodLabel[paid.method] : "—"}</td>
                   <td className={`${td} tabular-nums`}>{formatPrice(o.totalPrice)}</td>

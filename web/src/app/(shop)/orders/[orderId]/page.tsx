@@ -2,16 +2,39 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { use, useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, use, useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { RequireAuth } from "@/components/common/RequireAuth";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { PaymentPanel } from "@/components/order/PaymentPanel";
 import { StatusTimeline } from "@/components/order/StatusTimeline";
 import { api, errorMessage } from "@/lib/api";
 import { formatDate, formatPrice, paymentMethodLabel, paymentStatusLabel } from "@/lib/format";
 import type { Order, OrderStatus } from "@/lib/types";
+import { useMounted } from "@/lib/use-mounted";
+import { useAuthStore } from "@/stores/auth";
+import { useGuestOrders } from "@/stores/guest-orders";
+
+/** A guest has no order history: this link is how they get back, also on another device. */
+function KeepLink({ orderId }: { orderId: string }) {
+  const key = useGuestOrders((s) => s.keys[orderId]);
+  if (!key) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/orders/${orderId}?key=${encodeURIComponent(key)}`);
+      toast.success("Холбоос хуулагдлаа");
+    } catch {
+      toast.error("Хуулж чадсангүй");
+    }
+  };
+  return (
+    <section className="flex flex-wrap items-center gap-3 rounded-xl border bg-white p-4 text-sm">
+      <p className="min-w-0 flex-1 basis-60 text-gray-600">Та бүртгэлгүй захиалсан тул захиалгаа дараа харахын тулд холбоосыг хадгалаарай. Холбоостой хүн бүр захиалгыг харах боломжтой.</p>
+      <button type="button" onClick={copy} className="flex items-center gap-2 rounded-lg border px-4 py-2 font-medium hover:border-primary"><Copy className="size-4" /> Холбоос хуулах</button>
+    </section>
+  );
+}
 
 function OrderView({ orderId }: { orderId: string }) {
   const [order, setOrder] = useState<Order | null>(null);
@@ -45,12 +68,20 @@ function OrderView({ orderId }: { orderId: string }) {
     }
   };
 
-  if (error) return <p className="text-red-600">{error}</p>;
+  if (error) {
+    return (
+      <div className="space-y-3 py-16 text-center">
+        <p className="text-red-600">{error}</p>
+        <Link href={`/signin?next=${encodeURIComponent(`/orders/${orderId}`)}`} className="font-medium text-primary-ink underline">Нэвтрэх</Link>
+      </div>
+    );
+  }
   if (!order) return <Loader2 className="mx-auto size-6 animate-spin text-gray-400" />;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
       <div className="space-y-6">
+        {!order.userId && <KeepLink orderId={order.id} />}
         <section className="rounded-xl border bg-white p-5">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -62,7 +93,7 @@ function OrderView({ orderId }: { orderId: string }) {
           <StatusTimeline status={order.status} />
           {order.status === "PAID" && (
             <p className="mt-5 flex items-center gap-2 rounded-lg bg-green-50 p-3 text-sm text-green-800">
-              <CheckCircle2 className="size-5" /> Төлбөр төлөгдлөө. Баталгаажуулах имэйл илгээлээ.
+              <CheckCircle2 className="size-5" /> Төлбөр төлөгдлөө. {(order.userId || order.contactEmail) && "Баталгаажуулах имэйл илгээлээ."}
             </p>
           )}
           {order.status === "CANCELED" && (
@@ -90,7 +121,10 @@ function OrderView({ orderId }: { orderId: string }) {
                 <div className="relative size-14 shrink-0 rounded bg-gray-50">
                   {i.image && <Image src={i.image} alt="" fill sizes="56px" className="object-contain p-1" />}
                 </div>
-                <span className="flex-1">{i.name} × {i.quantity}</span>
+                <span className="flex-1">
+                  {i.name} × {i.quantity}
+                  {i.discountPercent > 0 && <span className="block text-xs text-green-700">Хамт авсан −{i.discountPercent}%</span>}
+                </span>
                 <span className="font-medium">{formatPrice(i.price * i.quantity)}</span>
               </li>
             ))}
@@ -122,19 +156,40 @@ function OrderView({ orderId }: { orderId: string }) {
             </ul>
           </div>
         )}
-        <Link href="/account/orders" className="block text-center text-primary-ink hover:underline">
-          Бүх захиалга
-        </Link>
+        {order.userId && (
+          <Link href="/account/orders" className="block text-center text-primary-ink hover:underline">
+            Бүх захиалга
+          </Link>
+        )}
       </aside>
     </div>
   );
 }
 
+/** Opens the order once the session is restored and, for a guest's link, its key is stored. */
+function OrderGate({ orderId }: { orderId: string }) {
+  const status = useAuthStore((s) => s.status);
+  const mounted = useMounted();
+  const linkKey = useSearchParams().get("key");
+  const stored = useGuestOrders((s) => s.keys[orderId]);
+  const save = useGuestOrders((s) => s.save);
+
+  useEffect(() => {
+    if (!linkKey) return;
+    save(orderId, linkKey);
+    // Out of the address bar, so it isn't shared by accident with a screenshot or a copied URL.
+    window.history.replaceState(null, "", `/orders/${orderId}`);
+  }, [linkKey, orderId, save]);
+
+  if (!mounted || status === "loading" || (linkKey && stored !== linkKey)) return <Loader2 className="mx-auto mt-20 size-6 animate-spin text-gray-400" />;
+  return <OrderView orderId={orderId} />;
+}
+
 export default function OrderPage({ params }: { params: Promise<{ orderId: string }> }) {
   const { orderId } = use(params);
   return (
-    <RequireAuth>
-      <OrderView orderId={orderId} />
-    </RequireAuth>
+    <Suspense>
+      <OrderGate orderId={orderId} />
+    </Suspense>
   );
 }

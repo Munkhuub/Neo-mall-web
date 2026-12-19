@@ -75,7 +75,7 @@ export default function AdminProductsPage() {
                     <div className="relative size-10 shrink-0 rounded bg-gray-100">{p.images[0] && <Image src={p.images[0]} alt="" fill sizes="40px" className="object-contain" />}</div>
                     <div>
                       <div className="font-medium">{p.name}</div>
-                      <div className="text-xs text-gray-500">{p.brand.name}{p.model ? ` · ${p.model}` : ""}</div>
+                      <div className="text-xs text-gray-500">{[p.brand.name, p.model, p.storage, p.color].filter(Boolean).join(" · ")}</div>
                     </div>
                   </div>
                 </td>

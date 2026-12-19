@@ -23,6 +23,9 @@ export async function apiGet<T>(path: string, revalidate = 60): Promise<T | null
   return res.json() as Promise<T>;
 }
 
+/** Lenders' terms set in the admin; never fails the page. */
+export const getLoanConfig = () => apiGet<import("./types").LoanConfig>("/loan/offers", 60).catch(() => null);
+
 /** Payment methods, limits and delivery fee; never fails the page. */
 export const getPaymentConfig = () =>
   apiGet<import("./types").PaymentConfig>("/payment/methods", 300).catch(() => null);

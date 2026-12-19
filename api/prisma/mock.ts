@@ -49,7 +49,8 @@ const categoryTree: [string, string[]][] = [
   ["Ухаалаг цаг", []],
   ["Дрон, камер", ["Дрон", "Экшн камер", "Гимбал"]],
   ["Цахилгаан станц", ["Зөөврийн цахилгаан станц", "Нарны хавтан"]],
-  ["Дагалдах хэрэгсэл", ["Чихэвч", "Утасны гэр"]],
+  ["Чихэвч", []],
+  ["Дагалдах хэрэгсэл", ["Утасны гэр", "Бусад дагалдах хэрэгсэл"]],
 ];
 const brandNames = ["Apple", "Samsung", "DJI", "Fossibot", "OtterBox", "Pitaka", "CASETiFY"];
 // Brand logos (Wikimedia Commons, or the brand's own site for Fossibot), uploaded to Cloudinary as neomall/brands/<slug>.png.
@@ -67,14 +68,21 @@ type MockProduct = {
   warrantyMonths: number;
   specs: [string, string][];
   description: string;
+  /** Color/capacity versions of one model share a group and are chosen on one product page. */
+  variantGroup?: string;
+  color?: string;
+  storage?: string;
 };
+
+/** "Buy together" demo: every product of the main group offers these at a discount. */
+const bundle = { mainGroup: "iPhone 17 Pro Max", accessories: [["Pitaka MagEZ Case 6 iPhone 17 Pro Max", 10], ["AirPods Pro 3", 10]] as [string, number][] };
 
 const products: MockProduct[] = [
   // Apple
-  { name: "iPhone 17 Pro Max 256GB", model: "LL/A", brand: "Apple", category: "Гар утас", price: 5_290_000, salePrice: 4_990_000, stock: 12, warrantyMonths: 12,
+  { name: "iPhone 17 Pro Max 256GB", variantGroup: "iPhone 17 Pro Max", storage: "256GB", model: "LL/A", brand: "Apple", category: "Гар утас", price: 5_290_000, salePrice: 4_990_000, stock: 12, warrantyMonths: 12,
     specs: [["Дэлгэц", "6.9\" Super Retina XDR, 120Hz"], ["Санах ой", "256GB"], ["Камер", "48MP гурвалсан"], ["Чип", "A19 Pro"], ["Хувилбар", "LL/A (АНУ)"]],
     description: "Хамгийн том дэлгэцтэй Pro загвар. 4 өнгөөр: цагаан, улбар шар, хар хөх, мөнгөлөг." },
-  { name: "iPhone 17 Pro Max 512GB", model: "LL/A", brand: "Apple", category: "Гар утас", price: 6_190_000, stock: 5, warrantyMonths: 12,
+  { name: "iPhone 17 Pro Max 512GB", variantGroup: "iPhone 17 Pro Max", storage: "512GB", model: "LL/A", brand: "Apple", category: "Гар утас", price: 6_190_000, stock: 5, warrantyMonths: 12,
     specs: [["Дэлгэц", "6.9\" Super Retina XDR, 120Hz"], ["Санах ой", "512GB"], ["Камер", "48MP гурвалсан"], ["Чип", "A19 Pro"], ["Хувилбар", "LL/A (АНУ)"]],
     description: "Илүү их багтаамжтай Pro Max." },
   { name: "AirPods Pro 3", model: "MFHP4", brand: "Apple", category: "Чихэвч", price: 990_000, salePrice: 890_000, stock: 20, warrantyMonths: 12,
@@ -175,14 +183,14 @@ async function create() {
     const parent = await prisma.category.upsert({
       where: { slug: slugify(parentName) },
       create: { name: parentName, slug: slugify(parentName) },
-      update: {},
+      update: { parentId: null },
     });
     categoryIds.set(parentName, parent.id);
     for (const child of children) {
       const c = await prisma.category.upsert({
         where: { slug: slugify(child) },
         create: { name: child, slug: slugify(child), parentId: parent.id },
-        update: {},
+        update: { parentId: parent.id },
       });
       categoryIds.set(child, c.id);
     }
@@ -214,9 +222,24 @@ async function create() {
       specs: p.specs.map(([label, value]) => ({ label, value })),
       description: p.description,
       isActive: true,
+      variantGroup: p.variantGroup ?? null,
+      color: p.color ?? null,
+      storage: p.storage ?? null,
     };
     // Re-running refreshes the mock data (prices, stock) instead of skipping it.
     await prisma.product.upsert({ where: { slug: productSlug(p) }, create: { ...data, slug: productSlug(p) }, update: data });
+  }
+
+  const mains = await prisma.product.findMany({ where: { variantGroup: bundle.mainGroup }, select: { id: true } });
+  for (const [sortOrder, [name, discountPercent]] of bundle.accessories.entries()) {
+    const accessory = await prisma.product.findUniqueOrThrow({ where: { slug: productSlug(products.find((p) => p.name === name)!) } });
+    for (const { id: productId } of mains) {
+      await prisma.bundleItem.upsert({
+        where: { productId_accessoryId: { productId, accessoryId: accessory.id } },
+        create: { productId, accessoryId: accessory.id, discountPercent, sortOrder },
+        update: { discountPercent, sortOrder },
+      });
+    }
   }
 
   await prisma.banner.deleteMany({ where: { title: { in: retiredBannerTitles } } });
