@@ -147,21 +147,17 @@ function UserMenu() {
   );
 }
 
-/** The store's address, scrolling. It stops on hover, and stands still for people who turned motion off. */
+/** Where the store is, scrolling. It stops on hover, and stands still for people who turned motion off. */
 function AddressTicker() {
-  const text = (hidden: boolean) => (
-    <span aria-hidden={hidden} className={`flex shrink-0 items-center gap-1.5 pr-16 ${hidden ? "motion-reduce:hidden" : ""}`}>
-      <MapPin className="size-3.5 shrink-0" /> {SITE.address}
-    </span>
-  );
   return (
     <div className="min-w-0 flex-1 overflow-hidden">
-      {/* Four equal copies moved by half their width: the loop has no visible seam or gap. */}
+      {/* Equal copies moved by half their total width: no seam, as long as half of them fill the free space (up to 750px). */}
       <div className="flex w-max animate-ticker hover:[animation-play-state:paused] motion-reduce:animate-none">
-        {text(false)}
-        {text(true)}
-        {text(true)}
-        {text(true)}
+        {Array.from({ length: 6 }, (_, i) => (
+          <span key={i} aria-hidden={i > 0} className={`flex shrink-0 items-center gap-1.5 pr-16 ${i > 0 ? "motion-reduce:hidden" : ""}`}>
+            <MapPin className="size-3.5 shrink-0" /> {SITE.location}
+          </span>
+        ))}
       </div>
     </div>
   );

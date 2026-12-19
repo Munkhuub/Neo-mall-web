@@ -99,7 +99,7 @@ To change the schema, edit `schema.prisma`, then run `npm run db:migrate -- --na
 | `app/admin/` | dashboard, products (list/new/[id]), inventory, categories, brands, banners, orders (bulk, [id]), loans (requests + lenders' terms), payments report, users. Guarded by `AdminShell` → `RequireAuth admin` |
 | `lib/api.ts` | **Browser** axios (`baseURL "/api"`, Bearer from auth store, single-flight refresh on 401), `errorMessage(e)` |
 | `lib/server-api.ts` | **Server** `apiGet<T>(path, revalidate)`: hits `API_URL` directly, null on 404, throws otherwise; `getPaymentConfig()` (never throws) |
-| `lib/site.ts` | `SITE` hotline/email/address/hours/delivery note; email and hours are still **placeholders** |
+| `lib/site.ts` | `SITE` hotline/email/address/location (short, top bar)/hours/delivery note; email and hours are still **placeholders** |
 | `lib/installment.ts` | `installmentOffers`/`bestInstallment(price, methods)`: "сард ~X₮" from each method's `installments` + min/max |
 | `lib/loan.ts` / `use-quote.ts` | annuity estimate of a lease payment; cart priced by the API |
 | `lib/types.ts` / `format.ts` / `validation.ts` | shared types; `formatPrice` (2,499,000₮), status/method labels & colors, `UB_DISTRICTS`; Yup `phone/email/password` |

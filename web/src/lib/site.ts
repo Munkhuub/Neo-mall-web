@@ -8,6 +8,8 @@ export const SITE = {
   hotlineHref: "tel:72023333",
   email: "info@neomall.mn",
   address: "Хан-Уул дүүрэг, 15-р хороо, Соёолж төв, 3 давхар 313 тоот",
+  /** Short form for the top bar; `address` is the full one for the footer, pickup and help. */
+  location: "Соёолж Mall – 3-р давхар, NEO MALL",
   hours: "Өдөр бүр 10:00–20:00",
   deliveryNote: "Улаанбаатар хотод 24–72 цагийн дотор хүргэнэ",
 };
