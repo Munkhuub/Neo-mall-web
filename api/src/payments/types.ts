@@ -20,6 +20,8 @@ export type PublicPaymentData = {
   shortUrl?: string;
   urls?: { name: string; description?: string; logo?: string; link: string }[];
   instructions?: string;
+  /** Why the provider would not create the payment, in its own words for the customer (Storepay explains a refusal). */
+  notice?: string;
 };
 
 export type CreatePaymentResult = {
@@ -42,6 +44,19 @@ export type StoredPayment = {
   payload: unknown;
 };
 
+/** One way to split the price: `count` equal payments, named the way the provider names it ("15 хоногоор 4 хуваах"). */
+export type InstallmentPlan = { count: number; label: string };
+
+/** "15 хоногоор 4 хуваах, 4 сард 5 хуваах" → plans; the number before "хуваах" is the number of payments. */
+export const parsePlans = (text: string): InstallmentPlan[] =>
+  text
+    .split(",")
+    .map((label) => label.trim())
+    .flatMap((label) => {
+      const count = Number(label.match(/(\d+)\s*хуваа/iu)?.[1]);
+      return count > 1 ? [{ count, label }] : [];
+    });
+
 export interface PaymentProvider {
   method: PaymentMethod;
   label: string;
@@ -49,8 +64,8 @@ export interface PaymentProvider {
   key: "qpay" | "storepay" | "pocket";
   isEnabled(): boolean;
   limits: { min: number; max: number };
-  /** Number of equal instalments shown to shoppers ("сард ~X₮"); 1 = paid at once. */
-  installments: number;
+  /** Split-payment plans shown to shoppers with the amount of each payment; empty for a method paid at once (QPay). */
+  plans: InstallmentPlan[];
   /** How long an unpaid order stays reserved once this method is chosen. */
   waitMinutes: number;
   feeRate: number;
@@ -67,7 +82,7 @@ export interface PaymentProvider {
   checkPayment(payment: StoredPayment): Promise<CheckPaymentResult>;
   /** Extracts our payment id / provider reference from a callback request. */
   handleCallback(query: Record<string, unknown>, body: unknown): { paymentId?: string; providerRef?: string };
-  /** Throws ManualRefundRequired when the provider has no refund API. */
+  /** Throws ManualRefundRequired when the money has to go back by hand, or once a provider has to approve it. */
   refund(payment: StoredPayment): Promise<void>;
 }
 
@@ -79,6 +94,8 @@ export class ProviderError extends Error {
     public detail?: unknown,
     /** HTTP status of the provider's response, when there was one. */
     public status?: number,
+    /** The provider's own explanation for the customer, shown when it refuses a payment (Storepay's msgList). */
+    public customerMessage?: string,
   ) {
     super(`${provider}: ${reason}`);
   }

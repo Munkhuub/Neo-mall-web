@@ -137,6 +137,8 @@ export type PublicPayment = PaymentSummary & {
   shortUrl?: string;
   urls?: { name: string; description?: string; logo?: string; link: string }[];
   instructions?: string;
+  /** Why the provider refused to create the payment, in its words (Storepay). */
+  notice?: string;
 };
 
 export type Order = {
@@ -167,9 +169,12 @@ export type PaymentOption = {
   label: string;
   min: number;
   max: number;
-  /** Equal instalments for BNPL methods; 1 for QPay. */
-  installments: number;
+  /** Split-payment plans, named as the provider names them; empty for QPay. Read them through `plansOf`. */
+  plans: InstallmentPlan[];
   available: boolean;
 };
+
+/** `count` equal payments, e.g. { count: 4, label: "15 хоногоор 4 хуваах" }. */
+export type InstallmentPlan = { count: number; label: string };
 
 export type PaymentConfig = { methods: PaymentOption[]; deliveryFee: number; freeDeliveryThreshold: number };

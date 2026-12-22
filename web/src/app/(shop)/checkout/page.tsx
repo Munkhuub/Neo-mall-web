@@ -13,6 +13,7 @@ import { DiscountRow, LinePrice } from "@/components/cart/LinePrice";
 import { useMounted } from "@/lib/use-mounted";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, UB_DISTRICTS } from "@/lib/format";
+import { isSplit, smallestPayment } from "@/lib/installment";
 import { SITE } from "@/lib/site";
 import type { DeliveryType, Order, PaymentConfig, PaymentOption } from "@/lib/types";
 import { useQuote } from "@/lib/use-quote";
@@ -121,8 +122,6 @@ function Checkout() {
   const [step, setStep] = useState(0);
   const [config, setConfig] = useState<PaymentConfig | null>(null);
   const [configFailed, setConfigFailed] = useState(false);
-  const [storepayLimit, setStorepayLimit] = useState<{ phone: string; amount: number } | null>(null);
-  const [checkingLimit, setCheckingLimit] = useState(false);
   // Set once the order exists: the cart is emptied then, and the page must not bounce to the empty cart.
   const [placed, setPlaced] = useState(false);
   const { quote, subtotal, discount } = useQuote(items, mounted);
@@ -156,19 +155,6 @@ function Checkout() {
   const feeFor = (type: DeliveryType) => {
     if (!config || type === "PICKUP") return 0;
     return config.freeDeliveryThreshold > 0 && subtotal >= config.freeDeliveryThreshold ? 0 : config.deliveryFee;
-  };
-
-  const checkStorepay = async (phoneNumber: string) => {
-    setCheckingLimit(true);
-    try {
-      const { data } = await api.get("/payment/storepay/limit", { params: { phoneNumber } });
-      setStorepayLimit({ phone: phoneNumber, amount: data.possibleAmount });
-      if (data.error) toast.error(data.error);
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setCheckingLimit(false);
-    }
   };
 
   /** Validates only the current step's fields before moving on. */
@@ -248,11 +234,6 @@ function Checkout() {
         const total = subtotal + deliveryFee;
         const usable = (m: PaymentOption) => total >= m.min && total <= m.max;
         const chosen = methods.find((m) => m.key === values.payment);
-        const storepayBlocked =
-          values.payment === "storepay" &&
-          // Looking up a phone number's credit needs an account; a guest's is checked by StorePay itself.
-          !!user &&
-          (!storepayLimit || storepayLimit.phone !== values.phoneNumber || storepayLimit.amount < total);
         const isLast = step === STEPS.length - 1;
 
         return (
@@ -333,7 +314,7 @@ function Checkout() {
                           inputMode="tel"
                           autoComplete="tel"
                           placeholder="99112233"
-                          hint="Хүргэлт болон StorePay/Pocket баталгаажуулалтад ашиглана"
+                          hint="Хүргэлт болон Storepay/Pocket баталгаажуулалтад ашиглана"
                         />
                       </div>
                     </section>
@@ -349,7 +330,7 @@ function Checkout() {
                       <p className="text-sm text-red-600">Төлбөрийн хэрэгсэл тохируулагдаагүй байна. Дэлгүүртэй холбогдоно уу.</p>
                     ) : (
                       <div className="space-y-5" role="radiogroup">
-                        {([["Бэлнээр төлөх", methods.filter((m) => m.installments <= 1)], ["Хуваан төлөх", methods.filter((m) => m.installments > 1)]] as const).map(
+                        {([["Бэлнээр төлөх", methods.filter((m) => !isSplit(m))], ["Хуваан төлөх", methods.filter(isSplit)]] as const).map(
                           ([group, list]) =>
                             list.length > 0 && (
                               <div key={group}>
@@ -357,13 +338,12 @@ function Checkout() {
                                 <div className="space-y-3">
                                   {list.map((m) => {
                                     const ok = usable(m);
+                                    const each = smallestPayment(m, total);
                                     return (
                                       <Choice key={m.key} checked={values.payment === m.key} disabled={!ok} onSelect={() => setFieldValue("payment", m.key)}>
                                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                                           <span className="text-sm font-medium">{m.label}</span>
-                                          {m.installments > 1 && ok && (
-                                            <span className="text-sm text-gray-600">{m.installments} × {formatPrice(Math.ceil(total / m.installments))}</span>
-                                          )}
+                                          {ok && each ? <span className="text-sm text-gray-600">1 удаад {formatPrice(each)}-өөс</span> : null}
                                         </div>
                                         <div className="text-xs text-gray-500">
                                           {!ok
@@ -372,19 +352,6 @@ function Checkout() {
                                               ? "Банкны аппаар QR уншуулж төлнө"
                                               : `${m.label} аппаар баталгаажуулна`}
                                         </div>
-                                        {m.key === "storepay" && values.payment === "storepay" && user && (
-                                          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                                            <button type="button" onClick={() => checkStorepay(values.phoneNumber)} disabled={checkingLimit || !!errors.phoneNumber} className="rounded-md border bg-white px-3 py-1.5 text-xs font-medium">
-                                              {checkingLimit ? "Шалгаж байна…" : `${values.phoneNumber} дугаарын зээлийн эрх шалгах`}
-                                            </button>
-                                            {storepayLimit && storepayLimit.phone === values.phoneNumber && (
-                                              <span className={storepayLimit.amount >= total ? "text-green-700" : "text-red-600"}>
-                                                Боломжит дүн: {formatPrice(storepayLimit.amount)}
-                                                {storepayLimit.amount < total && " — хүрэлцэхгүй"}
-                                              </span>
-                                            )}
-                                          </div>
-                                        )}
                                       </Choice>
                                     );
                                   })}
@@ -438,16 +405,15 @@ function Checkout() {
                   )}
                   {isLast ? (
                     // Distinct keys: reusing one <button> would turn the "next" click into a submit.
-                    <button key="submit" type="submit" disabled={isSubmitting || storepayBlocked || !methods.length} className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-8 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+                    <button key="submit" type="submit" disabled={isSubmitting || !methods.length} className="flex h-12 items-center justify-center gap-2 rounded-lg bg-primary px-8 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
                       {isSubmitting && <Loader2 className="size-4 animate-spin" />} Захиалга баталгаажуулах
                     </button>
                   ) : (
-                    <button key="next" type="button" onClick={() => next(f)} disabled={step === 1 && storepayBlocked} className="h-12 rounded-lg bg-primary px-8 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
+                    <button key="next" type="button" onClick={() => next(f)} className="h-12 rounded-lg bg-primary px-8 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50">
                       Үргэлжлүүлэх
                     </button>
                   )}
                 </div>
-                {storepayBlocked && <p className="text-right text-xs text-gray-500">StorePay сонгосон бол зээлийн эрхээ шалгана уу.</p>}
               </div>
 
               <aside className="h-fit space-y-4 rounded-xl border bg-white p-5 lg:sticky lg:top-28">

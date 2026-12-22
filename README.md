@@ -1,6 +1,6 @@
 # Neo Mall
 
-Computer, phone and electronics store: Next.js storefront and admin panel, Express API, PostgreSQL (Neon) through Prisma, payments through QPay, StorePay and Pocket Zero.
+Computer, phone and electronics store: Next.js storefront and admin panel, Express API, PostgreSQL (Neon) through Prisma, payments through QPay, Storepay and Pocket Zero.
 
 ```
 web/        Next.js 16 storefront + /admin panel (Zustand, Formik/Yup, shadcn/ui, Tailwind)
@@ -46,16 +46,19 @@ One Vercel project deploys both apps as **services** (beta), configured in the r
 ## How the critical paths work
 
 * **Stock** is reserved when the order is created, in the same transaction, with a conditional `UPDATE … WHERE stock >= qty`. Concurrent orders cannot oversell.
-* **Unpaid orders:** the cron first re-checks open payments with the provider, then cancels with `UPDATE … WHERE status = 'PENDING_PAYMENT'` and returns stock exactly once. Choosing StorePay or Pocket Zero extends the hold (`*_WAIT_MINUTES`).
+* **Unpaid orders:** the cron first re-checks open payments with the provider, then cancels with `UPDATE … WHERE status = 'PENDING_PAYMENT'` and returns stock exactly once. Choosing Storepay or Pocket Zero extends the hold (`*_WAIT_MINUTES`).
 * **Payments are idempotent.** A callback only says which payment to re-check, and the provider API is the source of truth. The `Payment` row moves to `PAID` with a conditional update, so duplicate callbacks and polling are harmless.
-* **Late payment** on a canceled order: the order reopens if stock allows; otherwise the payment is refunded. QPay refunds through its API. StorePay and Pocket Zero have no refund API in their clients, so those payments appear under "Буцаах шаардлагатай төлбөр" in the admin payment report for a manual refund in the merchant portal. A second payment on an already-paid order is handled the same way.
+* **Late payment** on a canceled order: the order reopens if stock allows; otherwise the payment is refunded. QPay refunds card payments through its API. For Storepay the site sends a cancellation request (`loanChange`), which Storepay approves; the payment waits under "Буцаах шаардлагатай төлбөр" in the admin payment report until an admin marks it refunded. Pocket Zero has no refund API in its client, so its payments go to the same list for a manual refund in the merchant portal. A second payment on an already-paid order is handled the same way.
 * **Sessions:** a 15-minute access token is kept in memory. A 30-day refresh token sits in an httpOnly cookie, which stays first-party because the browser calls the API through the storefront's `/api` rewrite.
 
 ## Before going live with BNPL
 
-StorePay and Pocket Zero publish no public API documentation. The adapters (`api/src/payments/storepay.ts`, `pocket.ts`) follow open-source clients ([StorePay](https://pkg.go.dev/github.com/Fibocloud/payment-sdks/storepay), [Pocket](https://pkg.go.dev/github.com/techpartners-asia/pocket-go)). Confirm the following with each provider:
+Storepay sends merchants its API guide (PDF, v3.0, 2025) and logo guide; `api/src/payments/storepay.ts` follows them. Still to see on the first real payments: how Storepay adds `id=` to a callback URL that already has a query (both forms are handled), and that its `loanChange` cancellation request works as a refund.
 
-* StorePay: base URLs, whether `loan/check` → `true` means approved, and the callback payload.
+Storepay's logo guide also sets the wording: Storepay is a split-payment service, never "зээл", it is not shown in the same block as lenders, and its plans are "15 хоногоор 4 хуваах", "30 хоногоор 3 хуваах" and "4 сард 5 хуваах" (`STOREPAY_PLANS`).
+
+Pocket Zero publishes no public API documentation; `pocket.ts` follows an open-source client ([Pocket](https://pkg.go.dev/github.com/techpartners-asia/pocket-go)). Confirm with Pocket:
+
 * Pocket Zero: how the callback/webhook is registered, and which invoice `state` values mean paid or failed (`POCKET_PAID_STATES` / `POCKET_FAILED_STATES`). Until a webhook is set up, the order page and the cron poll Pocket.
 
 ## Changes from the TDD's ERD
@@ -74,6 +77,8 @@ StorePay and Pocket Zero publish no public API documentation. The adapters (`api
 | — | `LoanOffer`, `LoanRequest` | Monthly lease amounts and loan requests |
 | `OrderItem.productId` required | nullable, `ON DELETE SET NULL` | Admin can delete products; order history keeps its name and price snapshot |
 | Separate client and admin apps | One Next.js app, admin under `/admin` | The existing app was a single project; the admin is guarded client-side and every admin API route requires the `ADMIN` role |
+
+The TDD's StorePay limit check before choosing it is not built: Storepay's merchant API has no such call. Storepay checks the customer's limit when it receives the invoice, and its reason for a refusal is shown at checkout and on the order page.
 
 Extra endpoints not in the TDD's list: `POST /order/quote` (cart price with bundle discounts), `/loan/offers` and `/loan/requests`, `POST /auth/sign-out`, `POST /auth/resend-verification`, `GET /payment/methods` (BNPL limits and delivery fee for checkout), `POST /upload/signature` (signed Cloudinary uploads).
 

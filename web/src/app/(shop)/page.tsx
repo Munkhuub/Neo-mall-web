@@ -5,6 +5,7 @@ import { BannerCarousel } from "@/components/home/BannerCarousel";
 import { CategoryIcon } from "@/components/layout/CategoryIcon";
 import { buildTree } from "@/components/layout/Header";
 import { ProductRow } from "@/components/product/ProductCard";
+import { isSplit } from "@/lib/installment";
 import { apiGet, getPaymentConfig } from "@/lib/server-api";
 import { SITE } from "@/lib/site";
 import type { Banner, Brand, Category, Paged, PaymentOption, Product } from "@/lib/types";
@@ -71,7 +72,7 @@ function LoanBanner() {
 }
 
 function ServiceStrip({ freeFrom, methods }: { freeFrom: number; methods: PaymentOption[] }) {
-  const bnpl = methods.filter((m) => m.installments > 1).map((m) => m.label);
+  const bnpl = methods.filter(isSplit).map((m) => m.label);
   const tiles = [
     {
       icon: Truck,

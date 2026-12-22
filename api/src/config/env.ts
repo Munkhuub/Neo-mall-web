@@ -72,20 +72,23 @@ export const env = {
     maxAmount: num("QPAY_MAX_AMOUNT", 100_000_000),
     waitMinutes: num("QPAY_WAIT_MINUTES", 30),
   },
+  /** Storepay's merchant API guide v3.0 (2025); the names follow the account sheet Storepay sends a merchant. */
   storepay: {
-    authUrl: opt("STOREPAY_AUTH_URL"),
-    baseUrl: opt("STOREPAY_BASE_URL"),
+    authUrl: str("STOREPAY_AUTH_URL", "https://service.storepay.mn/merchant-uaa"),
+    baseUrl: str("STOREPAY_BASE_URL", "https://service.storepay.mn/lend-merchant"),
+    /** The sheet's "App username" and the password made for it (the guide's "System" user): the token URL's username/password. */
     appUsername: opt("STOREPAY_APP_USERNAME"),
     appPassword: opt("STOREPAY_APP_PASSWORD"),
-    username: opt("STOREPAY_USERNAME"),
-    password: opt("STOREPAY_PASSWORD"),
+    /** The sheet's "Basic username/password": the token request's Basic header. */
+    basicUsername: opt("STOREPAY_BASIC_USERNAME"),
+    basicPassword: opt("STOREPAY_BASIC_PASSWORD"),
     storeId: opt("STOREPAY_STORE_ID"),
     feeRate: num("STOREPAY_FEE_RATE", 0),
     minAmount: num("STOREPAY_MIN_AMOUNT", 100_000),
     maxAmount: num("STOREPAY_MAX_AMOUNT", 3_000_000),
     waitMinutes: num("STOREPAY_WAIT_MINUTES", 60),
-    /** Shown as "сард ~X₮" on product cards. Confirm with StorePay. */
-    installments: num("STOREPAY_INSTALLMENTS", 4),
+    /** Storepay's split plans from its logo guide, comma-separated; the number before "хуваах" is the number of payments. */
+    plans: str("STOREPAY_PLANS", "15 хоногоор 4 хуваах, 30 хоногоор 3 хуваах, 4 сард 5 хуваах"),
   },
   pocket: {
     environment: str("POCKET_ENV", "sandbox") as "sandbox" | "production",
@@ -96,7 +99,7 @@ export const env = {
     minAmount: num("POCKET_MIN_AMOUNT", 50_000),
     maxAmount: num("POCKET_MAX_AMOUNT", 3_000_000),
     waitMinutes: num("POCKET_WAIT_MINUTES", 60),
-    /** Shown as "сард ~X₮" on product cards. Confirm with Pocket. */
+    /** Number of equal payments shown to shoppers ("6 хуваах"). Confirm with Pocket. */
     installments: num("POCKET_INSTALLMENTS", 6),
     /** Invoice states (lower-case) treated as paid / failed. Confirm with Pocket. */
     paidStates: str("POCKET_PAID_STATES", "paid").toLowerCase().split(","),

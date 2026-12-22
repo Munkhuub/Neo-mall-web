@@ -19,11 +19,11 @@ export function StockState({ stock, className = "", quiet = false }: { stock: nu
   );
 }
 
-/** Works in server and client trees: pass `methods` to show the monthly BNPL amount. */
+/** Works in server and client trees: pass `methods` to show the smallest split payment ("5 хуваан 99,800₮"). */
 export function ProductCard({ product, methods, priority = false }: { product: Product; methods?: PaymentOption[] | null; priority?: boolean }) {
   const out = product.stock <= 0;
   const off = discountPercent(product.price, product.salePrice);
-  const monthly = bestInstallment(product.finalPrice, methods);
+  const split = bestInstallment(product.finalPrice, methods);
   // A card for several colors/capacities shows the model's name and its lowest price.
   const many = (product.variantCount ?? 1) > 1;
   const name = many ? product.variantGroup! : product.name;
@@ -60,9 +60,9 @@ export function ProductCard({ product, methods, priority = false }: { product: P
           <div className="min-w-0">
             {product.salePrice && <div className="text-xs text-gray-400 line-through">{formatPrice(product.price)}</div>}
             <div className={`text-base font-bold ${product.salePrice ? "text-red-600" : ""}`}>{formatPrice(product.finalPrice)}{many && <span className="inline-block whitespace-nowrap text-xs font-medium">-өөс</span>}</div>
-            {monthly && (
-              <div className="truncate text-[11px] text-gray-500" title={`${monthly.label}: ${monthly.installments} хуваан төлөх`}>
-                Сард <b className="font-semibold text-gray-700">{formatPrice(monthly.perPayment)}</b>-өөс
+            {split && (
+              <div className="truncate text-[11px] text-gray-500" title={`${split.label}: ${split.plan}`}>
+                {split.count} хуваан <b className="font-semibold text-gray-700">{formatPrice(split.perPayment)}</b>
               </div>
             )}
           </div>

@@ -79,7 +79,7 @@ export const availableMethods = (amount?: number) =>
       label: p.label,
       min: p.limits.min,
       max: p.limits.max,
-      installments: p.installments,
+      plans: p.plans,
       available: amount === undefined || (amount >= p.limits.min && amount <= p.limits.max),
     }));
 
@@ -136,17 +136,19 @@ export const createPayment = async (
     });
     return publicPayment(updated);
   } catch (error) {
+    // A provider's own words for the customer (Storepay: why it refused) go to the checkout and the order page.
+    const notice = error instanceof ProviderError ? error.customerMessage : undefined;
     await prisma.payment.update({
       where: { id: payment.id },
       data: {
         status: "FAILED",
-        payload: json({ error: errorText(error), detail: (error as ProviderError).detail }),
+        payload: json({ error: errorText(error), detail: (error as ProviderError).detail, ...(notice ? { public: { notice } } : {}) }),
       },
     });
     logError("payment", `${provider.label} createPayment failed`, error, { orderId });
     throw new HttpError(
       502,
-      `${provider.label} төлбөр үүсгэж чадсангүй. Өөр төлбөрийн хэрэгсэл сонгоно уу.`,
+      `${provider.label} төлбөр үүсгэж чадсангүй${notice ? `: ${notice}` : "."} Өөр төлбөрийн хэрэгсэл сонгоно уу.`,
       error instanceof ProviderError ? { provider: provider.key } : undefined,
     );
   }

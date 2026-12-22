@@ -52,7 +52,7 @@ export const pocket: PaymentProvider = {
   label: "Pocket Zero",
   isEnabled: () => Boolean(cfg.clientId && cfg.clientSecret && cfg.terminalId),
   limits: { min: cfg.minAmount, max: cfg.maxAmount },
-  installments: cfg.installments,
+  plans: cfg.installments > 1 ? [{ count: cfg.installments, label: `${cfg.installments} хуваах` }] : [],
   waitMinutes: cfg.waitMinutes,
   feeRate: cfg.feeRate,
   pollStatus: true,

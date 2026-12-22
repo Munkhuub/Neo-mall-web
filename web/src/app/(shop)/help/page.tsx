@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { formatPrice } from "@/lib/format";
+import { isSplit, plansOf } from "@/lib/installment";
 import { getPaymentConfig } from "@/lib/server-api";
 import { SITE } from "@/lib/site";
 
@@ -18,7 +19,7 @@ function Block({ id, title, children }: { id: string; title: string; children: R
 export default async function HelpPage() {
   const payment = await getPaymentConfig();
   const methods = payment?.methods ?? [];
-  const bnpl = methods.filter((m) => m.installments > 1);
+  const bnpl = methods.filter(isSplit);
   const fee = payment?.deliveryFee ?? 0;
   const freeFrom = payment?.freeDeliveryThreshold ?? 0;
 
@@ -47,14 +48,14 @@ export default async function HelpPage() {
           <ul className="list-inside list-disc">
             {bnpl.map((m) => (
               <li key={m.key}>
-                <b>{m.label}</b>: {formatPrice(m.min)} – {formatPrice(m.max)} дүнтэй захиалгыг {m.installments} хувааж төлнө.
+                <b>{m.label}</b>: {formatPrice(m.min)} – {formatPrice(m.max)} дүнтэй захиалгад {plansOf(m).map((p) => p.label).join(", ")}.
               </li>
             ))}
           </ul>
         ) : (
           <p>Одоогоор хуваан төлөх үйлчилгээ идэвхгүй байна.</p>
         )}
-        <p>Барааны карт дээрх “Сард …₮-өөс” дүн нь ойролцоо тооцоо бөгөөд эцсийн нөхцөлийг үйлчилгээ үзүүлэгч баталгаажуулна.</p>
+        <p>Барааны карт дээрх “… хуваан …₮” нь 1 удаагийн төлөлтийн ойролцоо дүн бөгөөд эцсийн нөхцөлийг үйлчилгээ үзүүлэгч баталгаажуулна.</p>
       </Block>
 
       <Block id="warranty" title="Баталгаа">

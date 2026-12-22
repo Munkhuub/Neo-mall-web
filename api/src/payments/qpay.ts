@@ -89,7 +89,7 @@ export const qpay: PaymentProvider = {
   label: "QPay",
   isEnabled: () => Boolean(cfg.clientId && cfg.clientSecret && cfg.invoiceCode),
   limits: { min: cfg.minAmount, max: cfg.maxAmount },
-  installments: 1,
+  plans: [],
   waitMinutes: cfg.waitMinutes,
   feeRate: cfg.feeRate,
   pollStatus: false,

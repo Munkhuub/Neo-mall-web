@@ -47,7 +47,7 @@ export default function ComparePage() {
       ["Үнэ", (p) => formatPrice(p.finalPrice)],
       ["Хуваан төлөх", (p) => {
         const m = bestInstallment(p.finalPrice, methods);
-        return m ? `${m.label}: сард ${formatPrice(m.perPayment)}` : "—";
+        return m ? `${m.label}: ${m.count} хуваан ${formatPrice(m.perPayment)}` : "—";
       }],
       ["Төлөв", (p) => (p.stock > 0 ? "Бэлэн" : "Дууссан")],
       ["Баталгаа", (p) => (p.warrantyMonths ? `${p.warrantyMonths} сар` : "—")],

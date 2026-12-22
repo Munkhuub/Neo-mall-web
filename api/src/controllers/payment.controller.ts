@@ -5,8 +5,6 @@ import { badRequest, parse } from "../lib/http";
 import { logError } from "../lib/logger";
 import { PaymentMethod, prisma } from "../lib/prisma";
 import { providerByKey } from "../payments";
-import { storepay } from "../payments/storepay";
-import { storepayPossibleAmount } from "../payments/storepay";
 import { currentUser } from "../middlewares/auth";
 import { orderActor } from "../services/order-access";
 import { phoneSchema } from "./auth.controller";
@@ -59,17 +57,6 @@ export const checkPayment = async (req: Request, res: Response) => {
   const orderId = z.uuid().parse(req.params.orderId);
   const mode = req.query.manual === "1" ? "manual" : "poll";
   res.json(await getOrderPaymentState(orderId, orderActor(req), mode));
-};
-
-export const storepayLimit = async (req: Request, res: Response) => {
-  if (!storepay.isEnabled()) throw badRequest("StorePay идэвхгүй байна");
-  const phoneNumber = phoneSchema.parse(req.query.phoneNumber);
-  try {
-    res.json({ phoneNumber, possibleAmount: await storepayPossibleAmount(phoneNumber) });
-  } catch (error) {
-    logError("payment", "StorePay possibleAmount failed", error);
-    res.json({ phoneNumber, possibleAmount: 0, error: "StorePay-с зээлийн эрх шалгаж чадсангүй" });
-  }
 };
 
 /** Admin: the money was paid back by hand (bank transfer, merchant portal); close the payment as refunded. */

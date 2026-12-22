@@ -1,6 +1,6 @@
 /**
  * Store contact details shown in the header, footer and product pages.
- * The hotline is from the brand's banners and the address from the store; email and hours are still placeholders.
+ * The hotline is from the brand's banners and the address and email from the store; the hours are still a placeholder.
  */
 export const SITE = {
   name: "Neo Mall",

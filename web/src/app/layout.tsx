@@ -11,7 +11,7 @@ const inter = Inter({ subsets: ["latin", "cyrillic", "cyrillic-ext"], variable: 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: { default: "Neo Mall — Компьютер, гар утас, цахилгаан бараа", template: "%s | Neo Mall" },
-  description: "Компьютер, гар утас, таблет, дэлгэц, дагалдах хэрэгсэл болон гэр ахуйн цахилгаан барааг онлайнаар захиалж, QPay, StorePay, Pocket Zero-оор төлөөрэй.",
+  description: "Компьютер, гар утас, таблет, дэлгэц, дагалдах хэрэгсэл болон гэр ахуйн цахилгаан барааг онлайнаар захиалж, QPay, Storepay, Pocket Zero-оор төлөөрэй.",
   openGraph: { siteName: "Neo Mall", locale: "mn_MN", type: "website" },
 };
 

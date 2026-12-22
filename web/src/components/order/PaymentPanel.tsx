@@ -6,6 +6,7 @@ import { Clock, Loader2, Phone, QrCode, RefreshCw, ShieldCheck } from "lucide-re
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, paymentMethodLabel } from "@/lib/format";
+import { smallestPayment } from "@/lib/installment";
 import { SITE } from "@/lib/site";
 import type { Order, OrderStatus, PaymentOption, PublicPayment } from "@/lib/types";
 
@@ -70,10 +71,10 @@ function BankApps({ payment }: { payment: PublicPayment }) {
 const safeAppLink = (link: string) =>
   /^[a-z][a-z0-9+.-]*:/i.test(link) && !/^\s*(javascript|data|vbscript|file):/i.test(link);
 
-const methodHint = (m: PaymentOption, total: number) =>
-  m.installments > 1
-    ? `${m.installments} хуваан төлөх · сард ~${formatPrice(Math.ceil(total / m.installments))}`
-    : "Бүх банкны апп, QR";
+const methodHint = (m: PaymentOption, total: number) => {
+  const each = smallestPayment(m, total);
+  return each ? `Хуваан төлөх · 1 удаад ${formatPrice(each)}-өөс` : "Бүх банкны апп, QR";
+};
 
 /**
  * Shows the open invoice / loan request and polls until the order is paid. Polling reads the
@@ -166,6 +167,7 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
       {failed && !open && (
         <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">
           {paymentMethodLabel[state.payments[0].method]} төлбөр үүсгэж чадсангүй. Дахин оролдох эсвэл өөр хэрэгсэл сонгоно уу.
+          {state.payments[0].notice && <span className="mt-1 block font-medium">{state.payments[0].notice}</span>}
         </p>
       )}
 

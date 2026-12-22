@@ -34,7 +34,7 @@ export const orderStatusFlow: OrderStatus[] = ["PENDING_PAYMENT", "PAID", "PROCE
 
 export const paymentMethodLabel: Record<PaymentMethod, string> = {
   QPAY: "QPay",
-  STOREPAY: "StorePay",
+  STOREPAY: "Storepay",
   POCKET_ZERO: "Pocket Zero",
 };
 
