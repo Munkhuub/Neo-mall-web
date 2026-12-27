@@ -167,6 +167,8 @@ export type PaymentOption = {
   method: PaymentMethod;
   key: "qpay" | "storepay" | "pocket";
   label: string;
+  /** direct (QPay), split (Storepay) or loan (Pocket Zero). Read it through `kindOf`. */
+  kind?: "direct" | "split" | "loan";
   min: number;
   max: number;
   /** Split-payment plans, named as the provider names them; empty for QPay. Read them through `plansOf`. */

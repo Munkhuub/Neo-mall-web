@@ -2,7 +2,12 @@ import type { InstallmentPlan, PaymentOption } from "./types";
 
 /** A method's split plans; none for QPay (or from an API that predates plans). */
 export const plansOf = (m: PaymentOption): InstallmentPlan[] => m.plans ?? [];
-export const isSplit = (m: PaymentOption) => plansOf(m).length > 0;
+/** direct, split or loan; an API that predates `kind` is read from the plans. */
+export const kindOf = (m: PaymentOption) => m.kind ?? (plansOf(m).length > 0 ? "split" : "direct");
+/** Split-payment services (Storepay). Storepay's logo guide keeps them apart from credit (`isLoan`). */
+export const isSplit = (m: PaymentOption) => kindOf(m) === "split";
+/** Credit bought through a provider's app (Pocket Zero), shown with loans and leases. */
+export const isLoan = (m: PaymentOption) => kindOf(m) === "loan";
 
 export type InstallmentOffer = { label: string; plan: string; count: number; perPayment: number };
 

@@ -62,6 +62,11 @@ export interface PaymentProvider {
   label: string;
   /** Path segment used in /payment/:provider/... */
   key: "qpay" | "storepay" | "pocket";
+  /**
+   * How shoppers see it: paid at once (QPay), split into payments (Storepay), or credit (Pocket Zero). Storepay's
+   * logo guide asks not to show it together with lenders, so "loan" methods are listed apart from "split" ones.
+   */
+  kind: "direct" | "split" | "loan";
   isEnabled(): boolean;
   limits: { min: number; max: number };
   /** Split-payment plans shown to shoppers with the amount of each payment; empty for a method paid at once (QPay). */

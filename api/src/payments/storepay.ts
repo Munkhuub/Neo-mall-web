@@ -97,6 +97,7 @@ export const storepay: PaymentProvider = {
   isEnabled: () =>
     Boolean(cfg.appUsername && cfg.appPassword && cfg.basicUsername && cfg.basicPassword && cfg.storeId),
   limits: { min: cfg.minAmount, max: cfg.maxAmount },
+  kind: "split",
   plans: parsePlans(cfg.plans),
   waitMinutes: cfg.waitMinutes,
   feeRate: cfg.feeRate,

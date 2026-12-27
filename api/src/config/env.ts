@@ -91,21 +91,25 @@ export const env = {
     plans: str("STOREPAY_PLANS", "15 хоногоор 4 хуваах, 30 хоногоор 3 хуваах, 4 сард 5 хуваах"),
   },
   pocket: {
+    /** sandbox = Pocket's staging hosts (sso-staging.pocket.mn); production = sso.invescore.mn. */
     environment: str("POCKET_ENV", "sandbox") as "sandbox" | "production",
+    /** Overrides for the hosts above (tests, or if Pocket moves them). */
+    ssoUrl: opt("POCKET_SSO_URL"),
+    baseUrl: opt("POCKET_BASE_URL"),
     clientId: opt("POCKET_CLIENT_ID"),
     clientSecret: opt("POCKET_CLIENT_SECRET"),
+    /** The terminal that receives the money. Optional when the merchant has a single terminal. */
     terminalId: opt("POCKET_TERMINAL_ID"),
+    /** Point Pocket's merchant-wide webhook (/pg/config) at this API on first use. Turn off if another system uses it. */
+    setWebhook: bool("POCKET_SET_WEBHOOK", true),
     feeRate: num("POCKET_FEE_RATE", 0),
-    minAmount: num("POCKET_MIN_AMOUNT", 50_000),
-    maxAmount: num("POCKET_MAX_AMOUNT", 3_000_000),
+    /** Pocket's limits for a ZERO invoice: 100,000 – 10,000,000. */
+    minAmount: num("POCKET_MIN_AMOUNT", 100_000),
+    maxAmount: num("POCKET_MAX_AMOUNT", 10_000_000),
+    /** A Zero loan may wait for Pocket's approval ("processed") before it is paid. */
     waitMinutes: num("POCKET_WAIT_MINUTES", 60),
-    /** Number of equal payments shown to shoppers ("6 хуваах"). Confirm with Pocket. */
+    /** Number of payments shown to shoppers ("6 хуваах"); not in Pocket's document, confirm with Pocket. 0 hides it. */
     installments: num("POCKET_INSTALLMENTS", 6),
-    /** Invoice states (lower-case) treated as paid / failed. Confirm with Pocket. */
-    paidStates: str("POCKET_PAID_STATES", "paid").toLowerCase().split(","),
-    failedStates: str("POCKET_FAILED_STATES", "canceled,cancelled,rejected,expired,failed")
-      .toLowerCase()
-      .split(","),
   },
 };
 

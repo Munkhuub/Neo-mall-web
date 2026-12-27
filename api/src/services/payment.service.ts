@@ -77,6 +77,7 @@ export const availableMethods = (amount?: number) =>
       method: p.method,
       key: p.key,
       label: p.label,
+      kind: p.kind,
       min: p.limits.min,
       max: p.limits.max,
       plans: p.plans,

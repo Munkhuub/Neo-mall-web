@@ -13,7 +13,7 @@ import { DiscountRow, LinePrice } from "@/components/cart/LinePrice";
 import { useMounted } from "@/lib/use-mounted";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, UB_DISTRICTS } from "@/lib/format";
-import { isSplit, smallestPayment } from "@/lib/installment";
+import { isLoan, isSplit, kindOf, smallestPayment } from "@/lib/installment";
 import { SITE } from "@/lib/site";
 import type { DeliveryType, Order, PaymentConfig, PaymentOption } from "@/lib/types";
 import { useQuote } from "@/lib/use-quote";
@@ -314,7 +314,7 @@ function Checkout() {
                           inputMode="tel"
                           autoComplete="tel"
                           placeholder="99112233"
-                          hint="Хүргэлт болон Storepay/Pocket баталгаажуулалтад ашиглана"
+                          hint="Хүргэлт болон Storepay баталгаажуулалтад ашиглана"
                         />
                       </div>
                     </section>
@@ -330,7 +330,7 @@ function Checkout() {
                       <p className="text-sm text-red-600">Төлбөрийн хэрэгсэл тохируулагдаагүй байна. Дэлгүүртэй холбогдоно уу.</p>
                     ) : (
                       <div className="space-y-5" role="radiogroup">
-                        {([["Бэлнээр төлөх", methods.filter((m) => !isSplit(m))], ["Хуваан төлөх", methods.filter(isSplit)]] as const).map(
+                        {([["Бэлнээр төлөх", methods.filter((m) => kindOf(m) === "direct")], ["Хуваан төлөх", methods.filter(isSplit)], ["Зээлээр авах", methods.filter(isLoan)]] as const).map(
                           ([group, list]) =>
                             list.length > 0 && (
                               <div key={group}>

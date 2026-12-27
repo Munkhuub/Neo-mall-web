@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { formatPrice } from "@/lib/format";
-import { isSplit, plansOf } from "@/lib/installment";
+import { isLoan, isSplit, plansOf } from "@/lib/installment";
 import { getPaymentConfig } from "@/lib/server-api";
 import { SITE } from "@/lib/site";
 
@@ -20,6 +20,7 @@ export default async function HelpPage() {
   const payment = await getPaymentConfig();
   const methods = payment?.methods ?? [];
   const bnpl = methods.filter(isSplit);
+  const credit = methods.filter(isLoan);
   const fee = payment?.deliveryFee ?? 0;
   const freeFrom = payment?.freeDeliveryThreshold ?? 0;
 
@@ -27,7 +28,7 @@ export default async function HelpPage() {
     <div className="mx-auto max-w-3xl space-y-4">
       <h1 className="text-2xl font-bold">Тусламж</h1>
       <nav className="flex flex-wrap gap-2 text-sm">
-        {[["delivery", "Хүргэлт"], ["payment", "Төлбөр"], ["installments", "Хуваан төлөх"], ["warranty", "Баталгаа"], ["contact", "Холбоо барих"]].map(([id, label]) => (
+        {[["delivery", "Хүргэлт"], ["payment", "Төлбөр"], ["installments", "Хуваан төлөх"], ["loans", "Зээлээр авах"], ["warranty", "Баталгаа"], ["contact", "Холбоо барих"]].map(([id, label]) => (
           <a key={id} href={`#${id}`} className="rounded-full border bg-white px-3 py-1 hover:border-primary hover:text-primary-ink">{label}</a>
         ))}
       </nav>
@@ -56,6 +57,19 @@ export default async function HelpPage() {
           <p>Одоогоор хуваан төлөх үйлчилгээ идэвхгүй байна.</p>
         )}
         <p>Барааны карт дээрх “… хуваан …₮” нь 1 удаагийн төлөлтийн ойролцоо дүн бөгөөд эцсийн нөхцөлийг үйлчилгээ үзүүлэгч баталгаажуулна.</p>
+      </Block>
+
+      <Block id="loans" title="Зээлээр авах">
+        {credit.length > 0 && (
+          <ul className="list-inside list-disc">
+            {credit.map((m) => (
+              <li key={m.key}>
+                <b>{m.label}</b>: {formatPrice(m.min)} – {formatPrice(m.max)} дүнтэй захиалгад. Захиалга хийхдээ сонгоод {m.label.split(" ")[0]} аппаараа баталгаажуулна.
+              </li>
+            ))}
+          </ul>
+        )}
+        <p>Банк, ББСБ-ын зээл, лизингээр авах бол <a href="/loan" className="text-primary-ink">зээлийн хүсэлт</a> илгээнэ үү. Бид эргэн холбогдоно.</p>
       </Block>
 
       <Block id="warranty" title="Баталгаа">

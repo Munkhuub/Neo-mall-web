@@ -6,7 +6,7 @@ import { Clock, Loader2, Phone, QrCode, RefreshCw, ShieldCheck } from "lucide-re
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, paymentMethodLabel } from "@/lib/format";
-import { smallestPayment } from "@/lib/installment";
+import { isLoan, isSplit, smallestPayment } from "@/lib/installment";
 import { SITE } from "@/lib/site";
 import type { Order, OrderStatus, PaymentOption, PublicPayment } from "@/lib/types";
 
@@ -73,7 +73,8 @@ const safeAppLink = (link: string) =>
 
 const methodHint = (m: PaymentOption, total: number) => {
   const each = smallestPayment(m, total);
-  return each ? `Хуваан төлөх · 1 удаад ${formatPrice(each)}-өөс` : "Бүх банкны апп, QR";
+  const what = isLoan(m) ? `${m.label} аппаар` : isSplit(m) ? "Хуваан төлөх" : "Бүх банкны апп, QR";
+  return each ? `${what} · 1 удаад ${formatPrice(each)}-өөс` : what;
 };
 
 /**
@@ -148,7 +149,9 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
   const failed = state.payments[0]?.status === "FAILED";
   const fits = (m: PaymentOption) => order.totalPrice >= m.min && order.totalPrice <= m.max;
   // Methods to offer besides the one already showing a QR / link; ones outside their amount range say why.
+  // Credit (Pocket Zero) is listed apart: Storepay's logo guide keeps it away from lenders.
   const others = methods.filter((m) => m.method !== open?.method);
+  const groups = [others.filter((m) => !isLoan(m)), others.filter(isLoan)].filter((g) => g.length > 0);
 
   return (
     <div className="space-y-5">
@@ -197,7 +200,7 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
             <PaymentQr payment={open} />
             <div className="flex-1 space-y-3 text-sm">
               {open.instructions && <p>{open.instructions}</p>}
-              {(open.qrImage || open.qrText) && (
+              {open.method === "QPAY" && (open.qrImage || open.qrText) && (
                 <ol className="list-decimal space-y-1 pl-5">
                   <li>Утсан дээрээ банкны аппаа нээнэ.</li>
                   <li>&quot;QR уншуулах&quot; хэсгээр энэ кодыг уншуулна.</li>
@@ -206,7 +209,7 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
               )}
               {open.deeplink && (
                 <a href={open.deeplink} className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground">
-                  Аппаар нээх
+                  {open.method === "POCKET_ZERO" ? "Pocket апп нээх" : "Аппаар нээх"}
                 </a>
               )}
             </div>
@@ -229,11 +232,13 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
         </div>
       )}
 
-      {others.length > 0 && (
-        <div>
-          <p className="mb-2 text-sm text-gray-600">{open ? "Өөр хэрэгслээр төлөх:" : "Төлбөрийн хэрэгсэл сонгох:"}</p>
+      {groups.map((group, i) => (
+        <div key={i}>
+          <p className="mb-2 text-sm text-gray-600">
+            {i > 0 || isLoan(group[0]) ? "Зээлээр авах:" : open ? "Өөр хэрэгслээр төлөх:" : "Төлбөрийн хэрэгсэл сонгох:"}
+          </p>
           <div className="grid gap-2 sm:grid-cols-2">
-            {others.map((m) => {
+            {group.map((m) => {
               const ok = fits(m);
               return (
                 <button
@@ -255,7 +260,7 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
             })}
           </div>
         </div>
-      )}
+      ))}
 
       <div className="space-y-1 text-xs text-gray-500">
         <p className="flex items-center gap-1.5">
