@@ -55,7 +55,7 @@ export const env = {
   CLOUDINARY_API_SECRET: opt("CLOUDINARY_API_SECRET"),
   CLOUDINARY_FOLDER: str("CLOUDINARY_FOLDER", "neomall"),
 
-  DELIVERY_FEE: num("DELIVERY_FEE", 5000),
+  DELIVERY_FEE: num("DELIVERY_FEE", 10_000),
   /** Orders at or above this subtotal ship free. 0 disables free delivery. */
   FREE_DELIVERY_THRESHOLD: num("FREE_DELIVERY_THRESHOLD", 0),
   ORDER_PAYMENT_TIMEOUT_MINUTES: num("ORDER_PAYMENT_TIMEOUT_MINUTES", 30),
@@ -85,7 +85,8 @@ export const env = {
     storeId: opt("STOREPAY_STORE_ID"),
     feeRate: num("STOREPAY_FEE_RATE", 0),
     minAmount: num("STOREPAY_MIN_AMOUNT", 100_000),
-    maxAmount: num("STOREPAY_MAX_AMOUNT", 3_000_000),
+    /** storepay.mn: purchases of 100,000 – 10,000,000₮. Within that, Storepay checks each customer's own limit when the invoice is made, and its refusal reaches the customer. */
+    maxAmount: num("STOREPAY_MAX_AMOUNT", 10_000_000),
     waitMinutes: num("STOREPAY_WAIT_MINUTES", 60),
     /** Storepay's split plans from its logo guide, comma-separated; the number before "хуваах" is the number of payments. */
     plans: str("STOREPAY_PLANS", "15 хоногоор 4 хуваах, 30 хоногоор 3 хуваах, 4 сард 5 хуваах"),
@@ -108,8 +109,8 @@ export const env = {
     maxAmount: num("POCKET_MAX_AMOUNT", 10_000_000),
     /** A Zero loan may wait for Pocket's approval ("processed") before it is paid. */
     waitMinutes: num("POCKET_WAIT_MINUTES", 60),
-    /** Number of payments shown to shoppers ("6 хуваах"); not in Pocket's document, confirm with Pocket. 0 hides it. */
-    installments: num("POCKET_INSTALLMENTS", 6),
+    /** Number of payments shown to shoppers ("6 хуваах"). Not in Pocket's document, so hidden (0) until Pocket confirms it. */
+    installments: num("POCKET_INSTALLMENTS", 0),
   },
 };
 

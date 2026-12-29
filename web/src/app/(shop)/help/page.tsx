@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { formatPrice } from "@/lib/format";
-import { isLoan, isSplit, plansOf } from "@/lib/installment";
+import { amountRange, isLoan, isSplit, plansOf } from "@/lib/installment";
 import { getPaymentConfig } from "@/lib/server-api";
 import { SITE } from "@/lib/site";
 
@@ -49,7 +49,7 @@ export default async function HelpPage() {
           <ul className="list-inside list-disc">
             {bnpl.map((m) => (
               <li key={m.key}>
-                <b>{m.label}</b>: {formatPrice(m.min)} – {formatPrice(m.max)} дүнтэй захиалгад {plansOf(m).map((p) => p.label).join(", ")}.
+                <b>{m.label}</b>: {amountRange(m)} дүнтэй захиалгад {plansOf(m).map((p) => p.label).join(", ")}. Дээд дүн нь таны {m.label}-ийн эрхээс хамаарна.
               </li>
             ))}
           </ul>
@@ -64,7 +64,7 @@ export default async function HelpPage() {
           <ul className="list-inside list-disc">
             {credit.map((m) => (
               <li key={m.key}>
-                <b>{m.label}</b>: {formatPrice(m.min)} – {formatPrice(m.max)} дүнтэй захиалгад. Захиалга хийхдээ сонгоод {m.label.split(" ")[0]} аппаараа баталгаажуулна.
+                <b>{m.label}</b>: {amountRange(m)} дүнтэй захиалгад. Захиалга хийхдээ сонгоод {m.label.split(" ")[0]} аппаараа баталгаажуулна.
               </li>
             ))}
           </ul>

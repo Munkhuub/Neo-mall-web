@@ -6,7 +6,7 @@ import { Clock, Loader2, Phone, QrCode, RefreshCw, ShieldCheck } from "lucide-re
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, paymentMethodLabel } from "@/lib/format";
-import { isLoan, isSplit, smallestPayment } from "@/lib/installment";
+import { amountRange, isLoan, isSplit, smallestPayment } from "@/lib/installment";
 import { SITE } from "@/lib/site";
 import type { Order, OrderStatus, PaymentOption, PublicPayment } from "@/lib/types";
 
@@ -251,7 +251,7 @@ export function PaymentPanel({ order, onStatusChange }: { order: Order; onStatus
                   <span>
                     <span className="block font-medium">{m.label}</span>
                     <span className="block text-xs text-gray-500">
-                      {ok ? methodHint(m, order.totalPrice) : `${formatPrice(m.min)} – ${formatPrice(m.max)} хооронд`}
+                      {ok ? methodHint(m, order.totalPrice) : `${amountRange(m)} дүнтэй`}
                     </span>
                   </span>
                   {busy === m.key && <Loader2 className="size-4 animate-spin" />}

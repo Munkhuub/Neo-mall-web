@@ -13,7 +13,7 @@ import { DiscountRow, LinePrice } from "@/components/cart/LinePrice";
 import { useMounted } from "@/lib/use-mounted";
 import { api, errorMessage } from "@/lib/api";
 import { formatPrice, UB_DISTRICTS } from "@/lib/format";
-import { isLoan, isSplit, kindOf, smallestPayment } from "@/lib/installment";
+import { amountRange, isLoan, isSplit, kindOf, smallestPayment } from "@/lib/installment";
 import { SITE } from "@/lib/site";
 import type { DeliveryType, Order, PaymentConfig, PaymentOption } from "@/lib/types";
 import { useQuote } from "@/lib/use-quote";
@@ -347,7 +347,7 @@ function Checkout() {
                                         </div>
                                         <div className="text-xs text-gray-500">
                                           {!ok
-                                            ? `${formatPrice(m.min)} – ${formatPrice(m.max)} дүнтэй захиалгад боломжтой`
+                                            ? `${amountRange(m)} дүнтэй захиалгад боломжтой`
                                             : m.method === "QPAY"
                                               ? "Банкны аппаар QR уншуулж төлнө"
                                               : `${m.label} аппаар баталгаажуулна`}

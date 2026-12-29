@@ -1,4 +1,11 @@
+import { formatPrice } from "./format";
 import type { InstallmentPlan, PaymentOption } from "./types";
+
+/** A maximum this high means the method sets no cap of its own (QPay, Storepay: Storepay checks each customer's limit). */
+const NO_CAP = 100_000_000;
+/** "100,000₮ – 10,000,000₮", or "100,000₮-өөс дээш" for a method with no cap. Reads before "дүнтэй". */
+export const amountRange = (m: PaymentOption) =>
+  m.max >= NO_CAP ? `${formatPrice(m.min)}-өөс дээш` : `${formatPrice(m.min)} – ${formatPrice(m.max)}`;
 
 /** A method's split plans; none for QPay (or from an API that predates plans). */
 export const plansOf = (m: PaymentOption): InstallmentPlan[] => m.plans ?? [];
