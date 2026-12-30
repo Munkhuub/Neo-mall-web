@@ -8,15 +8,16 @@ const preview = process.env.VERCEL_ENV === "preview" ? " https://vercel.live" : 
 
 // What a page may load. Scripts and connections stay on this site (plus the Cloudinary upload API used by
 // /admin); images may come from any https host because product photos are pasted as URLs. The page can't be
-// framed by another site (clickjacking) and forms can only post here.
+// framed by another site (clickjacking) and forms can only post here. Google's sign-in button (accounts.google.com/gsi)
+// loads its script, styles and an iframe.
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""}${preview}`,
-  "style-src 'self' 'unsafe-inline'",
+  `script-src 'self' 'unsafe-inline'${dev ? " 'unsafe-eval'" : ""} https://accounts.google.com/gsi/client${preview}`,
+  "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://api.cloudinary.com${dev ? " ws:" : ""}${preview}`,
-  `frame-src 'self'${preview}`,
+  `connect-src 'self' https://api.cloudinary.com https://accounts.google.com/gsi/${dev ? " ws:" : ""}${preview}`,
+  `frame-src 'self' https://accounts.google.com/gsi/${preview}`,
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -31,13 +32,18 @@ const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), browsing-topics=()" },
-  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
 ];
+// same-origin everywhere, except the pages with Google's button: its popup must be able to answer the page.
+const coop = (value: string) => [{ key: "Cross-Origin-Opener-Policy", value }];
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // When two entries set the same header for a path, the later one wins.
+    return [
+      { source: "/:path*", headers: [...securityHeaders, ...coop("same-origin")] },
+      { source: "/(signin|signup)", headers: coop("same-origin-allow-popups") },
+    ];
   },
   // This app lives in a subfolder of the repo; keep Next from picking a parent lockfile as the root.
   outputFileTracingRoot: path.join(__dirname),

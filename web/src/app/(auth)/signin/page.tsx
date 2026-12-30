@@ -8,6 +8,7 @@ import * as Yup from "yup";
 import axios from "axios";
 import { toast } from "sonner";
 import { Field } from "@/components/forms/Field";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { api, errorMessage } from "@/lib/api";
 import { email } from "@/lib/validation";
@@ -48,6 +49,7 @@ function SignInForm() {
     <>
       <h1 className="mb-1 text-xl font-bold">Нэвтрэх</h1>
       <p className="mb-6 text-sm text-gray-500">Neo Mall бүртгэлээрээ нэвтэрнэ үү</p>
+      <GoogleButton onDone={() => router.replace(safeNext(params.get("next")))} divider="эсвэл имэйлээр" />
       <Formik
         initialValues={{ email: params.get("email") ?? "", password: "" }}
         validationSchema={Yup.object({ email, password: Yup.string().required("Нууц үг оруулна уу") })}

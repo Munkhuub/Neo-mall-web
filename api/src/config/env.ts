@@ -50,6 +50,10 @@ export const env = {
   /** New accounts must confirm their email before signing in. Defaults to on only when SMTP is set, since without it no email arrives. */
   REQUIRE_EMAIL_VERIFICATION: bool("REQUIRE_EMAIL_VERIFICATION", Boolean(opt("SMTP_HOST"))),
 
+  /** OAuth client ID (Google Cloud → Credentials → Web application) for "Sign in with Google". The web reads
+   *  NEXT_PUBLIC_GOOGLE_CLIENT_ID, so one variable set for the whole Vercel project serves both. Unset = off. */
+  GOOGLE_CLIENT_ID: opt("GOOGLE_CLIENT_ID") ?? opt("NEXT_PUBLIC_GOOGLE_CLIENT_ID"),
+
   CLOUDINARY_CLOUD_NAME: opt("CLOUDINARY_CLOUD_NAME"),
   CLOUDINARY_API_KEY: opt("CLOUDINARY_API_KEY"),
   CLOUDINARY_API_SECRET: opt("CLOUDINARY_API_SECRET"),

@@ -8,6 +8,7 @@ import * as Yup from "yup";
 import { MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Field } from "@/components/forms/Field";
+import { GoogleButton } from "@/components/auth/GoogleButton";
 import { SubmitButton } from "@/components/forms/SubmitButton";
 import { api, errorMessage } from "@/lib/api";
 import { email, password, phone } from "@/lib/validation";
@@ -35,6 +36,7 @@ export default function SignUpPage() {
     <>
       <h1 className="mb-1 text-xl font-bold">Бүртгүүлэх</h1>
       <p className="mb-6 text-sm text-gray-500">Шинэ бүртгэл үүсгэх</p>
+      <GoogleButton onDone={() => router.replace("/")} divider="эсвэл имэйлээр бүртгүүлэх" />
       <Formik
         initialValues={{ name: "", email: "", phoneNumber: "", password: "", confirm: "" }}
         validationSchema={Yup.object({

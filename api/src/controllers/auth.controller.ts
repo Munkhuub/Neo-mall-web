@@ -1,8 +1,10 @@
+import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { clientUrl, env } from "../config/env";
 import { badRequest, forbidden, parse, unauthorized } from "../lib/http";
+import { verifyGoogleIdToken } from "../lib/google";
 import { sendResetPasswordEmail, sendVerifyEmail } from "../lib/mailer";
 import { prisma } from "../lib/prisma";
 import {
@@ -100,6 +102,36 @@ export const signIn = async (req: Request, res: Response) => {
     throw unauthorized("Имэйл эсвэл нууц үг буруу байна");
   }
   if (!user.isVerified && env.REQUIRE_EMAIL_VERIFICATION) throw forbidden("Имэйл хаягаа баталгаажуулна уу");
+  setRefreshCookie(res, user);
+  res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
+};
+
+/**
+ * "Sign in with Google": the page sends the ID token Google gave it. Google has confirmed the email, so
+ * an account with that email is signed in (and marked verified), and a new one is created otherwise.
+ * A new account gets a random password nobody knows; "Нууц үгээ мартсан" sets a real one. Its phone stays
+ * empty until the user adds it (checkout asks for a phone on every order anyway).
+ */
+export const googleSignIn = async (req: Request, res: Response) => {
+  const { credential } = parse(z.object({ credential: z.string().min(20).max(4096) }), req.body);
+  const google = await verifyGoogleIdToken(credential);
+  let user = await prisma.user.findUnique({ where: { email: google.email } });
+  if (!user) {
+    user = await prisma.user
+      .create({
+        data: {
+          email: google.email,
+          name: google.name?.slice(0, 100),
+          phoneNumber: "",
+          password: await bcrypt.hash(randomBytes(32).toString("base64url"), 10),
+          isVerified: true,
+        },
+      })
+      // Two clicks at once: the other request created it.
+      .catch(async () => prisma.user.findUniqueOrThrow({ where: { email: google.email } }));
+  } else if (!user.isVerified) {
+    user = await prisma.user.update({ where: { id: user.id }, data: { isVerified: true } });
+  }
   setRefreshCookie(res, user);
   res.json({ accessToken: signAccessToken({ sub: user.id, role: user.role }), user: publicUser(user) });
 };
